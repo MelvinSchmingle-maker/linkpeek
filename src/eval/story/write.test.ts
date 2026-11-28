@@ -45,7 +45,7 @@ describe('the evaluation report', () => {
     const { md } = writeReport(root);
     const json = JSON.parse(readFileSync(join(root, 'docs/eval/story-live-e2e.json'), 'utf8')) as { runs: Record<string, RunFile | undefined> };
     expect(json.runs.live?.mode).toBe('live');
-    expect(json.runs).not.toHaveProperty('liveSearch.mode');
+    expect(json.runs).not.toHaveProperty('liveSearch');
     expect(md).toMatch(/\| Full end-to-end \| \*\*Not run\*\*/);
   });
 });

@@ -35,7 +35,7 @@ function liveCost(cases: CaseResult[], limitUsd: number): string[] {
     '',
     `- **At most ${usd(worst)}**: the spending guard's worst case for each prompt (counted at one token per 2.5 characters, all billed as a cache write, the dearest input, plus the whole ${MAX_TOKENS.toLocaleString('en-GB')}-token output allowance), summed. The most for one call: ${usd(Math.max(...worstEach))}.`,
     `- **Typically about ${usd(typical)}**: about 4 characters a token, no caching, 2,500 output tokens a report.`,
-    `- Run it with \`STORY_E2E_BUDGET_USD=${limitUsd.toFixed(2)}\`: the guard then refuses any call that could take spending past ${usd(limitUsd, 2)}, and with stage 2's ${usd(0.12, 2)} (\`npm run test:story-e2e:fulltext\`) the two stages' separate guards add up to ${usd(limitUsd + 0.12, 2)}. ${worst <= limitUsd ? 'At most, all of them fit within it.' : 'At the worst case, not all of them fit: the later ones would be refused, never paid for.'}`,
+    `- Run it with \`STORY_E2E_BUDGET_USD=${limitUsd.toFixed(2)}\`: the guard then refuses any call that could take spending past ${usd(limitUsd, 2)}, and with stage 2 run as \`STORY_E2E_BUDGET_USD=0.12 npm run test:story-e2e:fulltext\` the two stages' separate guards add up to ${usd(limitUsd + 0.12, 2)}. ${worst <= limitUsd ? 'At most, all of them fit within it.' : 'At the worst case, not all of them fit: the later ones would be refused, never paid for.'}`,
     '',
   ];
 }
