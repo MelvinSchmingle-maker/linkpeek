@@ -1,8 +1,8 @@
 {
-  "writtenAt": "2026-11-29T18:07:06.984Z",
+  "writtenAt": "2026-11-29T22:06:44.497Z",
   "branch": "claude/eloquent-cerf-xnjbmt",
-  "commit": "0fa0c3e",
-  "dirty": true,
+  "commit": "a486400",
+  "dirty": false,
   "suites": [
     {
       "name": "Extension types",
@@ -12,7 +12,7 @@
       "failed": 0,
       "skipped": 0,
       "note": "TypeScript, no emit",
-      "ranAt": "2026-11-29T18:03:13.538Z"
+      "ranAt": "2026-11-29T22:02:37.362Z"
     },
     {
       "name": "Backend types",
@@ -22,17 +22,17 @@
       "failed": 0,
       "skipped": 0,
       "note": "TypeScript, no emit",
-      "ranAt": "2026-11-29T18:03:15.308Z"
+      "ranAt": "2026-11-29T22:02:40.654Z"
     },
     {
       "name": "Extension unit tests",
       "category": "Unit",
       "command": "npm test (without the end-to-end suite)",
-      "passed": 503,
+      "passed": 506,
       "failed": 0,
       "skipped": 5,
       "note": "Mocked browser APIs (happy-dom); no network",
-      "ranAt": "2026-11-29T18:03:20.947Z"
+      "ranAt": "2026-11-29T22:02:47.115Z"
     },
     {
       "name": "Backend unit tests",
@@ -42,17 +42,17 @@
       "failed": 0,
       "skipped": 9,
       "note": "Stand-in search services and Claude client; no network",
-      "ranAt": "2026-11-29T18:03:21.964Z"
+      "ranAt": "2026-11-29T22:02:48.212Z"
     },
     {
       "name": "Browser tests (whole extension)",
       "category": "Browser",
       "command": "npm run test:e2e",
-      "passed": 153,
+      "passed": 154,
       "failed": 0,
       "skipped": 5,
-      "note": "Real Chromium with the real extension build; the Story Search backend is a local stand-in (scripts/serve-test-pages.mjs). Story Search tests: 22 of 22 passed.",
-      "ranAt": "2026-11-29T18:07:03.288Z"
+      "note": "Real Chromium with the real extension build. Story Search tests use a scripted stand-in backend (scripts/serve-test-pages.mjs): 22 of 22 passed. \"Summarise with LinkPeek\" journey tests use LinkPeek's real backend code with fixed search results and a scripted AI (e2e/backend/): 12 of 12 passed.",
+      "ranAt": "2026-11-29T22:06:39.859Z"
     },
     {
       "name": "Production build",
@@ -62,14 +62,14 @@
       "failed": 0,
       "skipped": 0,
       "note": "The extension as it would ship",
-      "ranAt": "2026-11-29T18:07:05.073Z"
+      "ranAt": "2026-11-29T22:06:42.239Z"
     }
   ],
   "runs": {
     "offline": {
       "mode": "offline",
-      "startedAt": "2026-11-29T18:07:05.717Z",
-      "finishedAt": "2026-11-29T18:07:06.954Z",
+      "startedAt": "2026-11-29T22:06:43.141Z",
+      "finishedAt": "2026-11-29T22:06:44.469Z",
       "cases": [
         {
           "id": "pope",
@@ -849,8 +849,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0.007,
             "tavilyCredits": 0,
-            "handlerMs": 54,
-            "totalMs": 92
+            "handlerMs": 59,
+            "totalMs": 99
           },
           "problems": [],
           "recordedAt": "2026-11-27T18:50:15.259Z"
@@ -1397,8 +1397,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0.007,
             "tavilyCredits": 0,
-            "handlerMs": 30,
-            "totalMs": 40
+            "handlerMs": 34,
+            "totalMs": 46
           },
           "problems": [],
           "recordedAt": "2026-11-27T23:57:23.122Z"
@@ -1952,8 +1952,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0.007,
             "tavilyCredits": 0,
-            "handlerMs": 20,
-            "totalMs": 28
+            "handlerMs": 21,
+            "totalMs": 30
           },
           "problems": [],
           "recordedAt": "2026-11-27T18:50:23.161Z"
@@ -2258,8 +2258,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0.007,
             "tavilyCredits": 0,
-            "handlerMs": 12,
-            "totalMs": 17
+            "handlerMs": 13,
+            "totalMs": 18
           },
           "problems": [],
           "recordedAt": "2026-11-27T18:50:24.710Z"
@@ -2473,7 +2473,7 @@
             "exaReportedUsd": 0.021,
             "tavilyCredits": 0,
             "handlerMs": 9,
-            "totalMs": 12
+            "totalMs": 13
           },
           "problems": [],
           "recordedAt": "2026-11-27T18:50:27.898Z"
@@ -2703,7 +2703,7 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0.021,
             "tavilyCredits": 0,
-            "handlerMs": 11,
+            "handlerMs": 12,
             "totalMs": 15
           },
           "problems": []
@@ -3400,8 +3400,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 1,
-            "handlerMs": 17,
-            "totalMs": 25
+            "handlerMs": 18,
+            "totalMs": 28
           },
           "problems": [],
           "recordedAt": "2026-11-27T18:50:29.493Z"
@@ -3945,8 +3945,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 8,
-            "totalMs": 15
+            "handlerMs": 9,
+            "totalMs": 16
           },
           "problems": []
         },
@@ -4443,8 +4443,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 10,
-            "totalMs": 16
+            "handlerMs": 12,
+            "totalMs": 17
           },
           "problems": []
         },
@@ -4884,8 +4884,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 6,
-            "totalMs": 11
+            "handlerMs": 7,
+            "totalMs": 12
           },
           "problems": []
         },
@@ -5263,8 +5263,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 7,
-            "totalMs": 11
+            "handlerMs": 8,
+            "totalMs": 12
           },
           "problems": []
         },
@@ -6244,8 +6244,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0.007,
             "tavilyCredits": 0,
-            "handlerMs": 16,
-            "totalMs": 22
+            "handlerMs": 18,
+            "totalMs": 24
           },
           "problems": []
         },
@@ -6803,8 +6803,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 1,
-            "handlerMs": 168,
-            "totalMs": 174
+            "handlerMs": 170,
+            "totalMs": 176
           },
           "problems": []
         },
@@ -6962,7 +6962,7 @@
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
             "handlerMs": 302,
-            "totalMs": 305
+            "totalMs": 304
           },
           "problems": []
         },
@@ -7277,7 +7277,7 @@
             "aiCalls": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 2,
+            "handlerMs": 1,
             "totalMs": 3
           },
           "problems": []
@@ -7744,8 +7744,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 9,
-            "totalMs": 12
+            "handlerMs": 8,
+            "totalMs": 11
           },
           "problems": []
         },
@@ -8061,7 +8061,7 @@
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
             "handlerMs": 2,
-            "totalMs": 4
+            "totalMs": 3
           },
           "problems": []
         },
@@ -9347,7 +9347,7 @@
             "aiFailure": "timeout",
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 2,
+            "handlerMs": 3,
             "totalMs": 5
           },
           "problems": []
@@ -9700,8 +9700,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 5,
-            "totalMs": 10
+            "handlerMs": 4,
+            "totalMs": 8
           },
           "problems": []
         },
@@ -10018,8 +10018,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 6,
-            "totalMs": 14
+            "handlerMs": 4,
+            "totalMs": 7
           },
           "problems": []
         },
@@ -10378,8 +10378,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 6,
-            "totalMs": 11
+            "handlerMs": 4,
+            "totalMs": 9
           },
           "problems": []
         },
@@ -10741,8 +10741,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 12,
-            "totalMs": 17
+            "handlerMs": 11,
+            "totalMs": 15
           },
           "problems": []
         },
@@ -11164,7 +11164,7 @@
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
             "handlerMs": 8,
-            "totalMs": 18
+            "totalMs": 15
           },
           "problems": []
         },
@@ -11482,7 +11482,7 @@
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
             "handlerMs": 5,
-            "totalMs": 9
+            "totalMs": 14
           },
           "problems": []
         },
@@ -12198,8 +12198,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 6,
-            "totalMs": 10
+            "handlerMs": 4,
+            "totalMs": 7
           },
           "problems": []
         },
@@ -12566,8 +12566,8 @@
             "injectionRemoved": 1,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 8,
-            "totalMs": 11
+            "handlerMs": 3,
+            "totalMs": 7
           },
           "problems": []
         },
@@ -12932,7 +12932,7 @@
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
             "handlerMs": 5,
-            "totalMs": 8
+            "totalMs": 12
           },
           "problems": []
         },
@@ -13337,8 +13337,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 6,
-            "totalMs": 15
+            "handlerMs": 5,
+            "totalMs": 8
           },
           "problems": []
         },
@@ -13689,8 +13689,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 5,
-            "totalMs": 8
+            "handlerMs": 10,
+            "totalMs": 13
           },
           "problems": []
         },
@@ -14116,7 +14116,7 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 4,
+            "handlerMs": 5,
             "totalMs": 8
           },
           "problems": []
@@ -14473,8 +14473,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 9,
-            "totalMs": 13
+            "handlerMs": 5,
+            "totalMs": 11
           },
           "problems": []
         },
@@ -14971,8 +14971,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 7,
-            "totalMs": 11
+            "handlerMs": 5,
+            "totalMs": 9
           },
           "problems": []
         },
@@ -15408,8 +15408,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 18,
-            "totalMs": 23
+            "handlerMs": 15,
+            "totalMs": 19
           },
           "problems": []
         },
@@ -15764,8 +15764,8 @@
             "contradictedClaims": 0,
             "exaReportedUsd": 0,
             "tavilyCredits": 0,
-            "handlerMs": 6,
-            "totalMs": 9
+            "handlerMs": 8,
+            "totalMs": 12
           },
           "problems": []
         },

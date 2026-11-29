@@ -1,7 +1,7 @@
 {
   "mode": "offline",
-  "startedAt": "2026-11-29T18:07:05.717Z",
-  "finishedAt": "2026-11-29T18:07:06.954Z",
+  "startedAt": "2026-11-29T22:06:43.141Z",
+  "finishedAt": "2026-11-29T22:06:44.469Z",
   "cases": [
     {
       "id": "pope",
@@ -781,8 +781,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0.007,
         "tavilyCredits": 0,
-        "handlerMs": 54,
-        "totalMs": 92
+        "handlerMs": 59,
+        "totalMs": 99
       },
       "problems": [],
       "recordedAt": "2026-11-27T18:50:15.259Z"
@@ -1329,8 +1329,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0.007,
         "tavilyCredits": 0,
-        "handlerMs": 30,
-        "totalMs": 40
+        "handlerMs": 34,
+        "totalMs": 46
       },
       "problems": [],
       "recordedAt": "2026-11-27T23:57:23.122Z"
@@ -1884,8 +1884,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0.007,
         "tavilyCredits": 0,
-        "handlerMs": 20,
-        "totalMs": 28
+        "handlerMs": 21,
+        "totalMs": 30
       },
       "problems": [],
       "recordedAt": "2026-11-27T18:50:23.161Z"
@@ -2190,8 +2190,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0.007,
         "tavilyCredits": 0,
-        "handlerMs": 12,
-        "totalMs": 17
+        "handlerMs": 13,
+        "totalMs": 18
       },
       "problems": [],
       "recordedAt": "2026-11-27T18:50:24.710Z"
@@ -2405,7 +2405,7 @@
         "exaReportedUsd": 0.021,
         "tavilyCredits": 0,
         "handlerMs": 9,
-        "totalMs": 12
+        "totalMs": 13
       },
       "problems": [],
       "recordedAt": "2026-11-27T18:50:27.898Z"
@@ -2635,7 +2635,7 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0.021,
         "tavilyCredits": 0,
-        "handlerMs": 11,
+        "handlerMs": 12,
         "totalMs": 15
       },
       "problems": []
@@ -3332,8 +3332,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 1,
-        "handlerMs": 17,
-        "totalMs": 25
+        "handlerMs": 18,
+        "totalMs": 28
       },
       "problems": [],
       "recordedAt": "2026-11-27T18:50:29.493Z"
@@ -3877,8 +3877,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 8,
-        "totalMs": 15
+        "handlerMs": 9,
+        "totalMs": 16
       },
       "problems": []
     },
@@ -4375,8 +4375,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 10,
-        "totalMs": 16
+        "handlerMs": 12,
+        "totalMs": 17
       },
       "problems": []
     },
@@ -4816,8 +4816,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 6,
-        "totalMs": 11
+        "handlerMs": 7,
+        "totalMs": 12
       },
       "problems": []
     },
@@ -5195,8 +5195,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 7,
-        "totalMs": 11
+        "handlerMs": 8,
+        "totalMs": 12
       },
       "problems": []
     },
@@ -6176,8 +6176,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0.007,
         "tavilyCredits": 0,
-        "handlerMs": 16,
-        "totalMs": 22
+        "handlerMs": 18,
+        "totalMs": 24
       },
       "problems": []
     },
@@ -6735,8 +6735,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 1,
-        "handlerMs": 168,
-        "totalMs": 174
+        "handlerMs": 170,
+        "totalMs": 176
       },
       "problems": []
     },
@@ -6894,7 +6894,7 @@
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
         "handlerMs": 302,
-        "totalMs": 305
+        "totalMs": 304
       },
       "problems": []
     },
@@ -7209,7 +7209,7 @@
         "aiCalls": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 2,
+        "handlerMs": 1,
         "totalMs": 3
       },
       "problems": []
@@ -7676,8 +7676,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 9,
-        "totalMs": 12
+        "handlerMs": 8,
+        "totalMs": 11
       },
       "problems": []
     },
@@ -7993,7 +7993,7 @@
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
         "handlerMs": 2,
-        "totalMs": 4
+        "totalMs": 3
       },
       "problems": []
     },
@@ -9279,7 +9279,7 @@
         "aiFailure": "timeout",
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 2,
+        "handlerMs": 3,
         "totalMs": 5
       },
       "problems": []
@@ -9632,8 +9632,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 5,
-        "totalMs": 10
+        "handlerMs": 4,
+        "totalMs": 8
       },
       "problems": []
     },
@@ -9950,8 +9950,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 6,
-        "totalMs": 14
+        "handlerMs": 4,
+        "totalMs": 7
       },
       "problems": []
     },
@@ -10310,8 +10310,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 6,
-        "totalMs": 11
+        "handlerMs": 4,
+        "totalMs": 9
       },
       "problems": []
     },
@@ -10673,8 +10673,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 12,
-        "totalMs": 17
+        "handlerMs": 11,
+        "totalMs": 15
       },
       "problems": []
     },
@@ -11096,7 +11096,7 @@
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
         "handlerMs": 8,
-        "totalMs": 18
+        "totalMs": 15
       },
       "problems": []
     },
@@ -11414,7 +11414,7 @@
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
         "handlerMs": 5,
-        "totalMs": 9
+        "totalMs": 14
       },
       "problems": []
     },
@@ -12130,8 +12130,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 6,
-        "totalMs": 10
+        "handlerMs": 4,
+        "totalMs": 7
       },
       "problems": []
     },
@@ -12498,8 +12498,8 @@
         "injectionRemoved": 1,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 8,
-        "totalMs": 11
+        "handlerMs": 3,
+        "totalMs": 7
       },
       "problems": []
     },
@@ -12864,7 +12864,7 @@
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
         "handlerMs": 5,
-        "totalMs": 8
+        "totalMs": 12
       },
       "problems": []
     },
@@ -13269,8 +13269,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 6,
-        "totalMs": 15
+        "handlerMs": 5,
+        "totalMs": 8
       },
       "problems": []
     },
@@ -13621,8 +13621,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 5,
-        "totalMs": 8
+        "handlerMs": 10,
+        "totalMs": 13
       },
       "problems": []
     },
@@ -14048,7 +14048,7 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 4,
+        "handlerMs": 5,
         "totalMs": 8
       },
       "problems": []
@@ -14405,8 +14405,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 9,
-        "totalMs": 13
+        "handlerMs": 5,
+        "totalMs": 11
       },
       "problems": []
     },
@@ -14903,8 +14903,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 7,
-        "totalMs": 11
+        "handlerMs": 5,
+        "totalMs": 9
       },
       "problems": []
     },
@@ -15340,8 +15340,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 18,
-        "totalMs": 23
+        "handlerMs": 15,
+        "totalMs": 19
       },
       "problems": []
     },
@@ -15696,8 +15696,8 @@
         "contradictedClaims": 0,
         "exaReportedUsd": 0,
         "tavilyCredits": 0,
-        "handlerMs": 6,
-        "totalMs": 9
+        "handlerMs": 8,
+        "totalMs": 12
       },
       "problems": []
     },
