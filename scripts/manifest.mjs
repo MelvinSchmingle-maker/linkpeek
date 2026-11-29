@@ -56,7 +56,8 @@ export function buildManifest({ e2e = false, onDemand = false, live = false } = 
     //  - on-demand test build: nothing runs until the test injects it, like
     //    a right-click peek or "Scan this page" on any other site.
     manifest.name = `${brand.name} (test build${onDemand ? ', on demand' : ''})`;
-    manifest.host_permissions = ['http://127.0.0.1/*', 'http://demo.test/*'];
+    // The journey tests' synthetic news and social sites (*.example, mapped onto the test server too, D80).
+    manifest.host_permissions = ['http://127.0.0.1/*', 'http://demo.test/*', 'http://*.example/*'];
     // The live check (scripts/live-check.mjs) reads real websites: all sites.
     if (live) {
       manifest.name = `${brand.name} (live check build)`;

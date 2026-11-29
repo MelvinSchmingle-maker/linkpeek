@@ -1,6 +1,8 @@
 # Story Search
 
-Right-click a link, choose **LinkPeek – Story Search**, and LinkPeek finds out what the story is without opening the link: it gathers every clue the page gives about the link, searches the web for matching reports, checks which ones are really the same story, and shows a short report with its sources.
+Right-click a link, choose **Summarise with LinkPeek** (until 29 Nov 2026 "LinkPeek – Story Search"), and LinkPeek finds out what the story is without opening the link: it gathers every clue the page gives about the link, searches the web for matching reports, checks which ones are really the same story, and shows a short report with its sources.
+
+Since 29 Nov 2026 (D80) the same works on **the page you're reading** (right-click anywhere on it: a Full article summary, or a Partial one behind a paywall) and on **selected text** (a Selection Jist; on a social media site, right-clicking the page gives a Post Jist of the post as shown). The popup names which summary it is, then shows Summary, What is established, What needs caution, Headline assessment, Independent coverage (what each report supports), Timeline and the time taken, with each stage under "Technical details". See "Summarise with LinkPeek" below.
 
 Built 26 Nov 2026 on branch `claude/eloquent-cerf-xnjbmt`. The existing preview card, clickbait check and source card are unchanged; Story Search is a second right-click item next to "Peek at this link".
 
@@ -320,3 +322,46 @@ Run the three commands in this order: stage 1, stage 2, then `npm run test:story
 | Tests | `src/core/story/*.test.ts`, `src/content/story-view.test.ts`, `server/src/story/story.test.ts`, `e2e/story.spec.ts` |
 | End-to-end evaluation | `src/eval/story-e2e.test.ts`; cases, runner, report checks, recordings and writer in `src/eval/story/`; `scripts/story-e2e.mjs`; results in `docs/eval/story-live-e2e.md` |
 | Screenshots | `docs/screenshots/story-search/` |
+
+## Summarise with LinkPeek: pages and selections (D80)
+
+```
+Right-click the page                         Right-click selected text
+  │ worker: {type:'story-page', clickedAt}     │ {type:'story-selection', selection, clickedAt}
+  ▼                                            ▼
+Content script (story-run.ts)                 Content script
+  private address or password box? → refused   selection → page.ts selectionRequest
+  social media site? → the post as shown (renderedPost), never its links
+  otherwise: a copy of the markup (≤ 4 MB) → worker → offscreen document
+     → the same article reader as link previews (extractHtml + assessHtml)
+     → page.ts pageRequest: article text (≤ 12,000 chars, whole paragraphs),
+       dates, address without "?" or "#"; emails and phone numbers removed
+     no article to read? → a Link Jist from the page's headline, saying so
+  ▼
+POST /api/story with mode "page" or "selection" (48 KB limit)
+  investigate.ts: the article or post cleaned of text addressed to an AI (hygiene.ts)
+  same search, matching and grouping as a link
+  prompt.ts: a link's prompt unchanged; page and selection add <article> or <post>
+     and ask for a gist and the article's claims (storySystemPrompt, storySchema)
+  report.ts + modes.ts: the gist kept only if its names, numbers and dates are the
+     article's (else its opening, labelled); each claim's passage must be in the
+     article; then established / one report / disagree / say otherwise / not found
+  timeline.ts: published, updated, event (only as established), reports, flags
+  timings measured stage by stage, sent with the report (never with a remembered one)
+  ▼
+Popup (story-view.ts, story-card.ts): a panel at the top right, over the page
+```
+
+| Summary type | When | What it rests on |
+|---|---|---|
+| Link Jist | A link; or a page with no article to read | The link's headline and surroundings and other reports. The link is never opened. |
+| Full article summary | The page, its article read whole | The article as the page shows it, checked against other reports |
+| Partial article summary | The page, only part readable (a paywall, a long article cut at 12,000 characters) | That part; never called full |
+| Post Jist | A social media post (the page, on a social site) or a selection there | The post as shown; its links are never followed |
+| Selection Jist | Selected text elsewhere | The selection |
+
+The headline assessment reads: Accurate, Partly accurate, Misleading, **Contradicted** (misleading because the reports say otherwise) or **Unclear** (unverified).
+
+**Timings.** The total runs from the right-click to the report on screen (after the first-time confirmation, from "Search"). Under "Technical details": opening the popup, reading the link or page, preparing the request (on your computer); identifying the article, searching, checking the evidence, the AI, checking the claims (on the server, measured there); the network and server start-up (the rest of the wait); and drawing the popup. They add up to the total. Searching includes reading the articles, which come back with the search results. A remembered report says so and lists no search stages.
+
+**Testing.** `e2e/summarise.spec.ts` runs the whole journey in a real Chromium against the real backend code (`e2e/backend/`: the test server runs `handleStory` with fixed search results on synthetic news sites and a scripted AI that quotes them). Not yet run with Claude itself.

@@ -7,11 +7,33 @@
  * LinkPeek's failure handling can be tested without the internet.
  */
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../test-pages/', import.meta.url));
+
+/**
+ * LinkPeek's real Story Search backend, with fixed search results and a scripted AI (e2e/backend/real-story.ts,
+ * D80): "Summarise with LinkPeek" on a page or a selection, and links to the journey test stories on the synthetic
+ * *.example news sites, go through it. Everything else keeps the scripted stand-in below.
+ */
+const realOut = fileURLToPath(new URL('../node_modules/.cache/linkpeek/real-story.mjs', import.meta.url));
+await mkdir(fileURLToPath(new URL('../node_modules/.cache/linkpeek/', import.meta.url)), { recursive: true });
+await build({ entryPoints: [fileURLToPath(new URL('../e2e/backend/real-story.ts', import.meta.url))], bundle: true, platform: 'node', format: 'esm', outfile: realOut, logLevel: 'warning' });
+const { realStoryBackend, sourcePage } = await import(`${pathToFileURL(realOut).href}?t=${Date.now()}`);
+const realStory = realStoryBackend();
+const JOURNEY_LINK = /^https?:\/\/[a-z0-9.-]+\.example(:\d+)?\//i;
+
+/** Hands the request to the real backend and streams its answer back as it comes. */
+async function viaRealBackend(res, raw) {
+  const answer = await realStory(new Request('http://127.0.0.1:4173/api/story', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(raw)) }, body: raw }));
+  res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'application/json', ...cors });
+  if (!answer.body) return res.end();
+  for await (const chunk of answer.body) res.write(chunk);
+  res.end();
+}
 const icon = fileURLToPath(new URL('../public/icons/icon-16.png', import.meta.url));
 const port = Number(process.env.PORT ?? 4173);
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.pdf': 'application/pdf' };
@@ -87,8 +109,10 @@ const storyReport = (patch) => ({
  */
 async function standInStory(res, _url, req) {
   if (req.method === 'OPTIONS') return res.writeHead(204, cors).end();
-  const body = JSON.parse((await readBody(req)) || '{}');
+  const raw = (await readBody(req)) || '{}';
+  const body = JSON.parse(raw);
   storyBodies.push(body);
+  if (body.mode || JOURNEY_LINK.test(String(body.url ?? ''))) return viaRealBackend(res, raw);
   const words = `${body.headline?.text ?? ''} ${body.slug ?? ''} ${body.description?.text ?? ''}`.toLowerCase();
   const searchedFor = body.headline?.text ?? body.slug ?? '';
   if (words.includes('rate limited')) return res.writeHead(429, { 'content-type': 'application/json', ...cors }).end(JSON.stringify({ error: 'rate-limited' }));
@@ -304,6 +328,12 @@ createServer(async (req, res) => {
   if (route) {
     await route(res, url, req);
     return;
+  }
+  // A source's own page on a synthetic news site, so the card's source links open (D80).
+  const host = String(req.headers.host ?? '');
+  if (host.includes('.example')) {
+    const page = sourcePage(`http://${host}${url.pathname}`);
+    if (page) return res.writeHead(200, { 'content-type': html }).end(page);
   }
   const file = join(root, path === '/' ? 'index.html' : path);
   try {

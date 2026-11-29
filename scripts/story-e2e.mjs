@@ -110,20 +110,26 @@ step(
       for (const c of s.suites ?? []) walk(c);
     };
     for (const s of j.suites ?? []) walk(s);
-    const story = [];
-    const walkStory = (s, inStory) => {
-      const here = inStory || /story\.spec\.ts$/.test(s.file ?? s.title ?? '');
-      for (const spec of s.specs ?? []) if (here) for (const t of spec.tests ?? []) story.push(t.status);
-      for (const c of s.suites ?? []) walkStory(c, here);
+    const statuses = (file) => {
+      const out = [];
+      const walkFile = (s, inFile) => {
+        const here = inFile || file.test(s.file ?? s.title ?? '');
+        for (const spec of s.specs ?? []) if (here) for (const t of spec.tests ?? []) out.push(t.status);
+        for (const c of s.suites ?? []) walkFile(c, here);
+      };
+      for (const s of j.suites ?? []) walkFile(s, false);
+      return out;
     };
-    for (const s of j.suites ?? []) walkStory(s, false);
+    const ok = (list) => list.filter((s) => s === 'expected' || s === 'flaky').length;
+    const story = statuses(/(^|\/)story\.spec\.ts$/);
+    const journey = statuses(/summarise\.spec\.ts$/);
     writeFileSync(join(out, 'browser-failed.txt'), failedTitles.join('\n'));
     if (r.status !== 0 && !j.stats) throw new Error('Playwright did not report');
     return {
       passed: j.stats.expected + (j.stats.flaky ?? 0),
       failed: j.stats.unexpected,
       skipped: j.stats.skipped,
-      note: `Real Chromium with the real extension build; the Story Search backend is a local stand-in (scripts/serve-test-pages.mjs). Story Search tests: ${story.filter((s) => s === 'expected' || s === 'flaky').length} of ${story.length} passed.${failedTitles.length ? ` Failed: ${failedTitles.join('; ')}` : ''}${j.stats.flaky ? ` ${j.stats.flaky} flaky (passed on retry)` : ''}`,
+      note: `Real Chromium with the real extension build. Story Search tests use a scripted stand-in backend (scripts/serve-test-pages.mjs): ${ok(story)} of ${story.length} passed. "Summarise with LinkPeek" journey tests use LinkPeek's real backend code with fixed search results and a scripted AI (e2e/backend/): ${ok(journey)} of ${journey.length} passed.${failedTitles.length ? ` Failed: ${failedTitles.join('; ')}` : ''}${j.stats.flaky ? ` ${j.stats.flaky} flaky (passed on retry)` : ''}`,
     };
   },
 );

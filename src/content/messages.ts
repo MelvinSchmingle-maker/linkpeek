@@ -14,8 +14,15 @@ export type ContentMessage =
   | { type: 'close-card' }
   /** Access to a site was just granted: try the open card's link again. */
   | { type: 'retry' }
-  /** Right-click > "LinkPeek – Story Search" on the link with this URL. `selection` only if the user had selected text. */
-  | { type: 'story'; url: string; selection?: string };
+  /**
+   * Right-click > "Summarise with LinkPeek" on the link with this URL. `selection` only if the user had selected
+   * text. `clickedAt`: when they clicked the menu (Date.now() in the service worker), for the timings (D80).
+   */
+  | { type: 'story'; url: string; selection?: string; clickedAt?: number }
+  /** Right-click > "Summarise with LinkPeek" on the page itself (D80). */
+  | { type: 'story-page'; clickedAt?: number }
+  /** Right-click > "Summarise selected text with LinkPeek" (D80). */
+  | { type: 'story-selection'; selection: string; clickedAt?: number };
 
 export interface ContentResponse {
   ok: boolean;
@@ -23,7 +30,7 @@ export interface ContentResponse {
   found?: number;
 }
 
-const TYPES = new Set(['ping', 'scan', 'peek', 'peek-focused', 'refresh', 'close-card', 'retry', 'story']);
+const TYPES = new Set(['ping', 'scan', 'peek', 'peek-focused', 'refresh', 'close-card', 'retry', 'story', 'story-page', 'story-selection']);
 
 export function isContentMessage(msg: unknown): msg is ContentMessage {
   return typeof msg === 'object' && msg !== null && TYPES.has((msg as { type?: unknown }).type as string);
@@ -38,9 +45,11 @@ export type WorkerMessage =
   /** Sent by that window once access is granted. */
   | { type: 'permission-granted'; tabId: number }
   /** The user asked for the site's corrections page (Part 08). */
-  | { type: 'corrections'; url: string };
+  | { type: 'corrections'; url: string }
+  /** "Summarise with LinkPeek" on the page (D80): read its article, from a copy of its markup, in the offscreen document. */
+  | { type: 'read-page'; html: string };
 
-const WORKER_TYPES = new Set(['site-status', 'retrieve', 'open-permission', 'permission-granted', 'corrections']);
+const WORKER_TYPES = new Set(['site-status', 'retrieve', 'open-permission', 'permission-granted', 'corrections', 'read-page']);
 
 export function isWorkerMessage(msg: unknown): msg is WorkerMessage {
   return typeof msg === 'object' && msg !== null && WORKER_TYPES.has((msg as { type?: unknown }).type as string);

@@ -402,9 +402,15 @@ export class CardController {
   private button?: HTMLButtonElement;
   private frame = 0;
   private callbacks?: CardCallbacks;
+  /** A panel over the page, for "Summarise with LinkPeek" on the page or a selection (D80): anchored to no link. */
+  private panel = false;
 
   get openFor(): HTMLAnchorElement | undefined {
     return this.anchor;
+  }
+
+  get panelOpen(): boolean {
+    return this.panel && Boolean(this.host);
   }
 
   /** Focus the open card (used when the user asks to peek at the same link again). */
@@ -424,7 +430,18 @@ export class CardController {
       callbacks.onClosed?.();
       return;
     }
+    this.mount(input, callbacks, anchor, button);
+  }
+
+  /** A Story Search panel over the page, at its top right (D80). The page isn't left or changed. */
+  openPanel(input: AnyCardInput, callbacks: CardCallbacks): void {
+    this.close({ restoreFocus: false });
+    this.mount(input, callbacks);
+  }
+
+  private mount(input: AnyCardInput, callbacks: CardCallbacks, anchor?: HTMLAnchorElement, button?: HTMLButtonElement): void {
     this.callbacks = callbacks;
+    this.panel = !anchor;
     const { host, root } = makeShadowHost('card');
     setImportant(host, {
       all: 'initial',
@@ -442,7 +459,7 @@ export class CardController {
     this.root = root;
     this.anchor = anchor;
     this.button = button;
-    button.setAttribute('aria-expanded', 'true');
+    button?.setAttribute('aria-expanded', 'true');
     document.documentElement.append(host);
     this.show(input);
     this.focus();
@@ -474,17 +491,18 @@ export class CardController {
     this.button?.setAttribute('aria-expanded', 'false');
     const { button, anchor, callbacks } = this;
     this.host = this.root = this.anchor = this.button = this.callbacks = undefined;
+    this.panel = false;
     callbacks?.onClosed?.();
     // Back to the icon, or to the link if the icon was temporary.
     if (restoreFocus) (button?.isConnected ? button : anchor)?.focus();
   }
 
   private show(input: AnyCardInput): void {
-    if (!this.root || !this.anchor) return;
+    if (!this.root || (!this.anchor && !(this.panel && input.kind === 'story'))) return;
     this.root.querySelector('.card')?.remove();
     const card =
       input.kind === 'story'
-        ? renderStoryCard(toStoryView(input.state), this.anchor.href, {
+        ? renderStoryCard(toStoryView(input.state), this.anchor?.href ?? '', {
             onClose: () => this.close({ restoreFocus: true }),
             onConfirm: () => this.callbacks?.onStoryConfirm?.(),
             onCancel: () => {
@@ -493,12 +511,13 @@ export class CardController {
             },
             onRetry: () => this.callbacks?.onStoryRetry?.(),
           })
-        : renderCard(toCardView(input), this.anchor.href, {
+        : renderCard(toCardView(input), this.anchor!.href, {
             onClose: () => this.close({ restoreFocus: true }),
             onFeedback: (value) => void this.giveFeedback(value),
             onAction: () => this.callbacks?.onAction?.(),
             onCorrections: () => this.callbacks?.onCorrections?.() ?? Promise.resolve({ kind: 'error' }),
           });
+    if (this.panel) card.classList.add('panel');
     this.root.append(card);
     this.position();
   }
@@ -520,6 +539,14 @@ export class CardController {
   }
 
   private position = (): void => {
+    if (this.host && this.panel) {
+      // The panel sits at the top right of the window, whatever scrolls.
+      const card = this.root?.querySelector<HTMLElement>('.card');
+      const width = card?.offsetWidth ?? 400;
+      const vw = document.documentElement.clientWidth;
+      setImportant(this.host, { top: `${EDGE}px`, left: `${Math.max(EDGE, Math.round(vw - width - EDGE))}px` });
+      return;
+    }
     if (!this.host || !this.anchor) return;
     // The link left the page or stopped being drawn (e.g. a carousel slide
     // was hidden): close rather than float, attached to nothing.

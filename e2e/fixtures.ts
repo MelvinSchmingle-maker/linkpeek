@@ -27,7 +27,8 @@ export const test = base.extend<{ extensionDir: string; context: BrowserContext;
       args: [
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
-        '--host-resolver-rules=MAP demo.test 127.0.0.1',
+        // The journey tests' synthetic news and social sites (D80) are served by the test server too.
+        '--host-resolver-rules=MAP demo.test 127.0.0.1, MAP *.example 127.0.0.1',
       ],
     });
     await use(context);

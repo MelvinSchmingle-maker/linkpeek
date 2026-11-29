@@ -53,7 +53,7 @@ test('the first Story Search shows exactly what will be sent, and sends nothing 
 
   await card.getByRole('button', { name: 'Search' }).click();
   await expect(card.locator('.story-stages')).toBeVisible();
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   expect(await sent(page)).toHaveLength(1);
 });
 
@@ -65,9 +65,9 @@ test('the report: stages, then every section with sources, and the link is never
   const card = storyCard(page);
   // The stages show while the stand-in works.
   await expect(card.locator('.stage.active')).toContainText(/Searching for matching stories|Analysing relevant sources/);
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   await expect(card.locator('.story-tag')).toHaveText(['Strong match', 'Strong evidence']);
-  for (const h of ['Key details', 'What is confirmed?', 'Reported, not confirmed', 'What remains unclear?', 'Supporting sources']) {
+  for (const h of ['Key details', 'What is established', 'What needs caution', 'Independent coverage']) {
     await expect(card.getByRole('heading', { name: h })).toBeVisible();
   }
   await expect(card.locator('.what-happened .ref')).toHaveText(['[1]', '[2]']);
@@ -96,7 +96,7 @@ test('each claim’s evidence is behind a closed “Show evidence”; opening it
   await agreeOnce(context);
   await story(context, HEADLINE_LINK);
   const card = storyCard(page);
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   const first = card.locator('.what-happened .story-evidence').first();
   // Closed by default: the passages are there but not shown, so the card stays short.
   await expect(first).not.toHaveAttribute('open', /.*/);
@@ -118,7 +118,7 @@ test('the headline verdict: what the reporting says about the headline, with its
   await agreeOnce(context);
   await story(context, HEADLINE_LINK);
   const card = storyCard(page);
-  await expect(card.getByRole('heading', { name: 'Is the headline accurate?' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Headline assessment' })).toBeVisible({ timeout: 10_000 });
   const section = card.locator('.story-headline-check');
   await expect(section).toContainText('Accurate');
   await expect(section).toContainText('Both reports say the strike was called off after talks.');
@@ -132,7 +132,7 @@ test('the sources say how many independent reports there are, what LinkPeek read
   await agreeOnce(context);
   await story(context, HEADLINE_LINK);
   const card = storyCard(page);
-  await expect(card.getByRole('heading', { name: 'Supporting sources' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Independent coverage' })).toBeVisible({ timeout: 10_000 });
   const summary = card.locator('.story-sources-summary');
   await expect(summary).toContainText('2 sources: 2 news organisations.');
   await expect(summary).toContainText('LinkPeek read the full text of 1 and a short excerpt of 1.');
@@ -140,16 +140,16 @@ test('the sources say how many independent reports there are, what LinkPeek read
   await expect(card.locator('.story-source').nth(0)).toContainText('Full text');
   await expect(card.locator('.story-source').nth(1)).toContainText('Short excerpt');
   // A weak claim is tagged where it can be seen.
-  await expect(card.locator('.reported .story-weak-tag')).toHaveText('Weak evidence');
+  await expect(card.locator('.caution .story-weak-tag')).toHaveText('Weak evidence');
 });
 
 test('asking about the same link again uses the report kept on this computer', async ({ page, context }) => {
   await agreeOnce(context);
   await story(context, HEADLINE_LINK);
-  await expect(storyCard(page).getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(storyCard(page).getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   await storyCard(page).getByRole('button', { name: 'Close preview' }).click();
   await story(context, HEADLINE_LINK);
-  await expect(storyCard(page).getByRole('heading', { name: 'What happened?' })).toBeVisible();
+  await expect(storyCard(page).getByRole('heading', { name: 'Summary' })).toBeVisible();
   expect(await sent(page)).toHaveLength(1);
 });
 
@@ -159,7 +159,7 @@ test('"Read more" in an article card searches with the card\'s headline', async 
   const card = storyCard(page);
   // The stand-in answers "no match" for this one: no report sections, and it says why.
   await expect(card).toContainText("The search found results, but none clearly about this story. LinkPeek won't guess.", { timeout: 10_000 });
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'Summary' })).toHaveCount(0);
   await expect(card.locator('.story-tag')).toHaveText(['No reliable match']);
   await expect(card).toContainText('Some results were about an earlier story with similar wording.');
   const [body] = await sent(page);
@@ -180,7 +180,7 @@ test('a search failure is shown as a failure, and Try again really tries again',
   await story(context, `${TEST_SERVER}/2026/11/25/search-broken-story-about-the-pier`);
   const card = storyCard(page);
   await expect(card).toContainText("The search service didn't answer. Try again in a minute.", { timeout: 10_000 });
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'Summary' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Try again' }).click();
   await expect(card).toContainText("The search service didn't answer.", { timeout: 10_000 });
   expect(await sent(page)).toHaveLength(2);
@@ -192,7 +192,7 @@ test('when the free searches are used up, it says so plainly and offers no point
   const card = storyCard(page);
   await expect(card).toContainText("Story Search has used this month's free searches. It works again when they renew at the start of next month.", { timeout: 10_000 });
   await expect(card.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'Summary' })).toHaveCount(0);
 });
 
 test('a report on possible matches says so before anything else', async ({ page, context }) => {
@@ -214,7 +214,7 @@ test('"Not now" closes the card and sends nothing', async ({ page, context }) =>
 test('text the user selected is sent only when they had selected it', async ({ page, context }) => {
   await agreeOnce(context);
   await story(context, HEADLINE_LINK, 'The union said members would vote on the offer next week.');
-  await expect(storyCard(page).getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(storyCard(page).getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   const [body] = await sent(page);
   expect(body!.selection).toBe('The union said members would vote on the offer next week.');
 });
@@ -231,7 +231,7 @@ test('with Story Search switched off in Settings, it says it is off and sends no
 test('the ordinary preview card is unchanged next to Story Search', async ({ page, context }) => {
   await agreeOnce(context);
   await story(context, HEADLINE_LINK);
-  await expect(storyCard(page).getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(storyCard(page).getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   await storyCard(page).getByRole('button', { name: 'Close preview' }).click();
   const icon = page.locator('a[data-case="headline"] + [data-linkpeek="icon"]').getByRole('button');
   await icon.click();
@@ -260,7 +260,7 @@ test('a vague link: possible matches only, nobody named as the subject, and the 
   await expect(card.locator('.story-subject')).toHaveCount(0);
   await expect(card.locator('.story-tag')).toHaveText(['Possible match', 'Insufficient information']);
   // Nothing written about any one story, so no old case reads as this one (D68).
-  for (const h of ['What happened?', 'Key details', 'What is confirmed?', 'Reported, not confirmed']) await expect(card.getByRole('heading', { name: h })).toHaveCount(0);
+  for (const h of ['Summary', 'Key details', 'What is established', 'What needs caution']) await expect(card.getByRole('heading', { name: h })).toHaveCount(0);
   await expect(card).not.toContainText('Written by AI');
   // The explanation isn't repeated at the end.
   await expect(card.locator('.story-notes')).toHaveCount(0);
@@ -278,7 +278,7 @@ test('no results: says so, with no report and no sources', async ({ page, contex
   const card = storyCard(page);
   await expect(card).toContainText('No reports about this story were found.', { timeout: 10_000 });
   await expect(card.locator('.story-tag')).toHaveText(['No reliable match']);
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'Summary' })).toHaveCount(0);
   await expect(card.locator('.story-source-link')).toHaveCount(0);
   await expect(card).toContainText('Searched for: “Nothing turned up for the lighthouse keeper”');
 });
@@ -288,7 +288,7 @@ test('the backend failing outright (HTTP 500) is a failure with Try again, never
   await storyFor(page, context, 'server-down', `${TEST_SERVER}/2026/11/25/server-down-story-about-the-quay`);
   const card = storyCard(page);
   await expect(card).toContainText("LinkPeek's server couldn't be reached. Try again later.", { timeout: 10_000 });
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'Summary' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Try again' }).click();
   await expect(card).toContainText("LinkPeek's server couldn't be reached.", { timeout: 10_000 });
   expect(await sent(page)).toHaveLength(2);
@@ -302,7 +302,7 @@ test('the AI failing: the closest sources as possible matches only, no claims, a
   await expect(card.locator('.story-tag')).toHaveText(['Possible match']);
   await expect(card.getByRole('heading', { name: 'Possibly related sources' })).toBeVisible();
   await expect(card.locator('.story-source-link')).toHaveCount(2);
-  for (const h of ['What happened?', 'What is confirmed?', 'Reported, not confirmed']) await expect(card.getByRole('heading', { name: h })).toHaveCount(0);
+  for (const h of ['Summary', 'What is established', 'What needs caution']) await expect(card.getByRole('heading', { name: h })).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
@@ -342,7 +342,7 @@ test('a very long headline is shown in full before sending, and the card stays i
   await card.getByRole('button', { name: 'Search' }).click();
   await expect(card.locator('.story-stages')).toBeVisible();
   await fits();
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   await fits();
 });
 
@@ -352,7 +352,7 @@ test('a link with no description: only its own clues are sent, and the search wo
   // No description line. (The publisher is the page's own site name: this link is on the same site.)
   await expect(card.locator('.story-preview dt')).toHaveText(['Headline', 'Link address', 'Date', 'Publisher']);
   await card.getByRole('button', { name: 'Search' }).click();
-  await expect(card.getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
   const [body] = await sent(page);
   expect(body).toMatchObject({ headline: { text: 'Harbour lights switched on for winter' }, date: '2026-11-25' });
   expect(body!.description).toBeUndefined();

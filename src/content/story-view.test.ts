@@ -35,12 +35,16 @@ const sectionIds = (r: StoryReport) => toStoryView({ kind: 'report', report: r }
 describe('story view', () => {
   it('a full report has every section, in order, each line with its sources', () => {
     const v = toStoryView({ kind: 'report', report: report() });
-    expect(v.sections.map((s) => s.heading)).toEqual(['What happened?', 'Key details', 'What is confirmed?', 'Reported, not confirmed', 'What remains unclear?']);
+    // The popup's sections (D80): what is established and what needs caution, with reported and unclear points in the latter.
+    expect(v.sections.map((s) => s.heading)).toEqual(['Summary', 'Key details', 'What is established', 'What needs caution']);
+    const caution = v.sections.find((s) => s.id === 'caution')!;
+    expect(caution.items.map((i) => i.tag?.text)).toEqual([...report().reported.map(() => 'One report'), ...report().unclear.map(() => 'Unclear')]);
+    expect(v.summaryType).toMatchObject({ kind: 'link-jist', label: 'Link Jist' });
     expect(v.tags.map((t) => t.text)).toEqual(['Strong match', 'Strong evidence']);
     expect(v.sections[0]!.items[0]!.refs).toEqual([1, 2]);
     expect(v.sources[0]!.meta).toBe('BBC News · 24 November 2026 · News');
     expect(v.sources[2]!.meta).toContain('Official source');
-    expect(v.sourcesHeading).toBe('Supporting sources');
+    expect(v.sourcesHeading).toBe('Independent coverage');
     expect(v.setAside).toBe('2 search results set aside as not about this story.');
     expect(v.footnote).toMatch(/^Written by AI \(Claude\)/);
     expect(v.caution).toBeUndefined();
@@ -84,8 +88,14 @@ describe('story view', () => {
     expect(toStoryView({ kind: 'report', report: report({ confidence: 'conflicting' }) }).tags[1]).toEqual({ text: 'Conflicting information', tone: 'conflicting' });
   });
 
-  it('no "What is confirmed?" heading when nothing was confirmed', () => {
-    expect(sectionIds(report({ confirmed: [] }))).not.toContain('confirmed');
+  it('nothing confirmed: "What is established" says so plainly, and lists nothing', () => {
+    const established = toStoryView({ kind: 'report', report: report({ confirmed: [] }) }).sections.find((s) => s.id === 'confirmed')!;
+    expect(established.items).toEqual([]);
+    // Its summary rests on two independent reports: it says so, rather than that nothing is established.
+    expect(established.empty).toBe('The summary above is established by two independent reports. Nothing else here is yet.');
+    const single = toStoryView({ kind: 'report', report: report({ confirmed: [], whatHappened: [{ text: 'He was found dead.', sources: [1] }] }) }).sections.find((s) => s.id === 'confirmed')!;
+    expect(single.empty).toBe('Nothing here is established by two independent reports yet.');
+    expect(sectionIds(report({ confirmed: [] }))).toContain('caution');
   });
 
   it('progress shows the four stages, the current one marked', () => {
@@ -153,21 +163,24 @@ describe('evidence, headline accuracy and source marks', () => {
     expect([...details].every((d) => !(d as HTMLDetailsElement).open)).toBe(true);
     expect(details[0]!.querySelector('summary')!.textContent).toBe('Show evidence');
     expect(details[0]!.querySelector('q')!.textContent).toBe('French police say the body of the singer Jamie Rivers was found');
-    expect(card.querySelector('.reported .story-evidence-weak')!.textContent).toBe("The quoted passages don't show all of this. Check the source.");
+    expect(card.querySelector('.caution .story-evidence-weak')!.textContent).toBe("The quoted passages don't show all of this. Check the source.");
   });
 
   it('the headline verdict comes after the report, with its reason and evidence', () => {
     const v = toStoryView({ kind: 'report', report: withEvidence });
-    expect(v.headline).toMatchObject({ heading: 'Is the headline accurate?', verdict: 'Accurate', tone: 'strong', headline: 'Pop star Jamie Rivers found dead in Paris hotel' });
+    expect(v.headline).toMatchObject({ heading: 'Headline assessment', verdict: 'Accurate', tone: 'strong', headline: 'Pop star Jamie Rivers found dead in Paris hotel' });
     const card = renderStoryCard(v, 'https://news.example.com/a', { onClose: () => undefined, onConfirm: () => undefined, onCancel: () => undefined, onRetry: () => undefined });
     const sections = [...card.querySelectorAll('section h3')].map((h) => h.textContent);
-    expect(sections.indexOf('Is the headline accurate?')).toBe(sections.indexOf('What remains unclear?') + 1);
+    expect(sections.indexOf('Headline assessment')).toBe(sections.indexOf('What needs caution') + 1);
     expect(card.querySelector('.story-verdict')!.textContent).toBe('Accurate');
     expect(card.querySelector('.story-headline-checked')!.textContent).toBe('Headline: “Pop star Jamie Rivers found dead in Paris hotel”');
     for (const verdict of ['partly-accurate', 'misleading', 'unverified'] as const) {
       const hv = toStoryView({ kind: 'report', report: report({ headline: { ...withEvidence.headline!, verdict } }) });
-      expect(hv.headline!.verdict).toBe({ 'partly-accurate': 'Partly accurate', misleading: 'Misleading', unverified: 'Unverified' }[verdict]);
+      expect(hv.headline!.verdict).toBe({ 'partly-accurate': 'Partly accurate', misleading: 'Misleading', unverified: 'Unclear' }[verdict]);
     }
+    // Misleading because the reports say otherwise reads "Contradicted" (D80).
+    const contradicted = toStoryView({ kind: 'report', report: report({ headline: { ...withEvidence.headline!, verdict: 'misleading', basis: { kind: 'contradicted', terms: ['98'] } } }) });
+    expect(contradicted.headline!.verdict).toBe('Contradicted');
     // No headline check, no section.
     expect(toStoryView({ kind: 'report', report: report() }).headline).toBeUndefined();
   });
@@ -221,7 +234,7 @@ describe('what LinkPeek read, and how independent the sources are (D75, D77)', (
   it('a weak claim is tagged where it can be seen; the evidence stays closed', () => {
     const r = report({ reported: [{ text: 'He was 34.', sources: [2], evidence: [{ source: 2, quote: 'Rivers dies aged 34 in Paris' }], weak: true }] });
     const card = renderStoryCard(toStoryView({ kind: 'report', report: r }), 'https://paper.example.org/a', { onClose: () => undefined, onConfirm: () => undefined, onCancel: () => undefined, onRetry: () => undefined });
-    const claim = [...card.querySelectorAll('.reported .claim')].find((c) => c.textContent?.includes('He was 34.'))!;
+    const claim = [...card.querySelectorAll('.caution .claim')].find((c) => c.textContent?.includes('He was 34.'))!;
     expect(claim.querySelector('.story-weak-tag')?.textContent).toBe('Weak evidence');
     expect(claim.querySelector('details.story-evidence')?.hasAttribute('open')).toBe(false);
     expect(card.querySelector('.story-sources-summary')?.textContent).toContain('3 sources');

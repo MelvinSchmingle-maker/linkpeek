@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, getSettings, updateSettings } from '../core/storage/s
 import { isWorkerMessage, type ContentMessage, type ContentResponse, type SiteStatus } from '../content/messages';
 import type { LinkResult } from '../core/types';
 import { clearCached } from '../core/retrieve/cache';
-import { retrieve, type RetrieveResponse } from './retrieve';
+import { readPage, retrieve, type RetrieveResponse } from './retrieve';
 import { checkSiteCorrections } from './corrections';
 import type { CorrectionsResult } from '../core/source/corrections';
 import { registerStoryPort } from './story';
@@ -18,8 +18,12 @@ import { STORY_INSTALL_KEY } from '../core/storage/install-id';
 import { MSG } from '../core/messages';
 
 const MENU_ID = 'linkpeek-peek';
-/** Story Search (an addition; the peek item above is unchanged). */
+/** Story Search: "Summarise with LinkPeek" on a link (the peek item above is unchanged). */
 const STORY_MENU_ID = 'linkpeek-story';
+/** "Summarise with LinkPeek" on the page itself, and on selected text (D80). */
+const PAGE_MENU_ID = 'linkpeek-summarise-page';
+const SELECTION_MENU_ID = 'linkpeek-summarise-selection';
+const STORY_MENUS = [STORY_MENU_ID, PAGE_MENU_ID, SELECTION_MENU_ID];
 const PEEK_COMMAND = 'peek-link';
 /** How long a "Turn on" press stays pending while Chrome shows its prompt. */
 const PENDING_TURN_ON_MS = 2 * 60 * 1000;
@@ -36,12 +40,11 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     title: 'Peek at this link with LinkPeek',
     contexts: ['link'],
   });
-  chrome.contextMenus.create({
-    id: STORY_MENU_ID,
-    title: MSG.story.menu,
-    contexts: ['link'],
-    visible: (await getSettings()).storySearch,
-  });
+  const storyOn = (await getSettings()).storySearch;
+  chrome.contextMenus.create({ id: STORY_MENU_ID, title: MSG.story.menu, contexts: ['link'], visible: storyOn });
+  // Chrome shows "page" only where no other context applies (not on a link, a selection or an image).
+  chrome.contextMenus.create({ id: PAGE_MENU_ID, title: MSG.story.menuPage, contexts: ['page'], visible: storyOn });
+  chrome.contextMenus.create({ id: SELECTION_MENU_ID, title: MSG.story.menuSelection, contexts: ['selection'], visible: storyOn });
   await syncSiteScripts();
 });
 
@@ -77,6 +80,13 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse: (r: un
       if (!fromContentScript) return false;
       checkSiteCorrections(msg.url).then(sendResponse, () => sendResponse({ kind: 'error' } satisfies CorrectionsResult));
       return true;
+    case 'read-page': {
+      // The page's own address, as Chrome reports the sender: never one the message claims.
+      const url = sender.url ?? sender.tab?.url;
+      if (!fromContentScript || !url || typeof msg.html !== 'string') return false;
+      readPage(msg.html, url).then(sendResponse, () => sendResponse(undefined));
+      return true;
+    }
     case 'open-permission':
       if (!fromContentScript || !sender.tab?.id) return false;
       void openPermissionWindow(msg.url, sender.tab.id);
@@ -138,18 +148,28 @@ chrome.permissions.onRemoved.addListener(() => void syncSiteScripts());
 
 // Right-click a link > "Peek at this link". The click grants activeTab.
 // The link may be inside a frame, so talk to that frame.
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if ((info.menuItemId !== MENU_ID && info.menuItemId !== STORY_MENU_ID) || !tab?.id || !info.linkUrl) return;
+chrome.contextMenus.onClicked.addListener((info, tab) => void onMenuClick(info, tab));
+
+async function onMenuClick(info: chrome.contextMenus.OnClickData, tab: chrome.tabs.Tab | undefined): Promise<void> {
+  if (!tab?.id) return;
+  // When the reader clicked, for the timings shown in the card (D80): the same clock as the page's.
+  const clickedAt = Date.now();
   const frameId = info.frameId ?? 0;
+  let msg: ContentMessage | undefined;
+  if (info.menuItemId === PAGE_MENU_ID) msg = { type: 'story-page', clickedAt };
+  else if (info.menuItemId === SELECTION_MENU_ID && info.selectionText) msg = { type: 'story-selection', selection: info.selectionText.slice(0, 2000), clickedAt };
+  else if ((info.menuItemId === MENU_ID || info.menuItemId === STORY_MENU_ID) && info.linkUrl) {
+    // Story Search uses text the user selected only when they had selected some as they right-clicked.
+    msg =
+      info.menuItemId === STORY_MENU_ID
+        ? { type: 'story', url: info.linkUrl, clickedAt, ...(info.selectionText ? { selection: info.selectionText.slice(0, 2000) } : {}) }
+        : { type: 'peek', url: info.linkUrl };
+  }
+  if (!msg) return;
   await closeCardsInTab(tab.id);
-  // Story Search uses text the user selected only when they had selected some as they right-clicked.
-  const msg: ContentMessage =
-    info.menuItemId === STORY_MENU_ID
-      ? { type: 'story', url: info.linkUrl, ...(info.selectionText ? { selection: info.selectionText.slice(0, 2000) } : {}) }
-      : { type: 'peek', url: info.linkUrl };
   const res = await send(tab.id, frameId, msg);
   if (!res?.ok) await showProblem(tab.id);
-});
+}
 
 // Keyboard shortcut on a focused link. The shortcut grants activeTab. The
 // focused link may be in a frame: add LinkPeek to every frame it may run in,
@@ -258,7 +278,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const storyBefore = (change.oldValue as { storySearch?: boolean } | undefined)?.storySearch ?? true;
   const storyAfter = (change.newValue as { storySearch?: boolean } | undefined)?.storySearch ?? true;
   if (storyBefore !== storyAfter) {
-    void chrome.contextMenus.update(STORY_MENU_ID, { visible: storyAfter }).catch(() => undefined);
+    for (const id of STORY_MENUS) void chrome.contextMenus.update(id, { visible: storyAfter }).catch(() => undefined);
     if (!storyAfter) {
       void chrome.storage.local.remove(STORY_INSTALL_KEY);
       void clearStoryReports();
@@ -267,8 +287,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // Test builds only: lets scripts/live-check.mjs run the real reading pipeline
-// on a list of addresses. Not present in the real build.
+// on a list of addresses, and the browser tests click a menu item the way
+// Chrome does (Playwright can't open the right-click menu). Not present in
+// the real build.
 if (__E2E__) {
+  (globalThis as unknown as { __linkpeekMenuClick: unknown }).__linkpeekMenuClick = onMenuClick;
   (globalThis as unknown as { __linkpeekRetrieve: unknown }).__linkpeekRetrieve = (url: string) =>
     retrieve({ type: 'retrieve', url, headline: '' }, undefined);
 }

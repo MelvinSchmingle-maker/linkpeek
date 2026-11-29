@@ -53,6 +53,8 @@ export class MemoryReportCache implements ReportCache {
 
 export function cacheKey(req: StoryRequest): string {
   const parts = [req.url, req.headline?.text ?? '', req.slug ?? '', req.date ?? '', req.description?.text ?? '', req.selection ?? ''];
+  // A page or a selection (D80) is its own question: the article's or post's text decides the answer too.
+  if (req.mode && req.mode !== 'link') parts.push(req.mode, req.article?.text ?? '', String(req.article?.complete ?? ''), req.post?.text ?? '');
   return createHash('sha256').update(parts.join('\u0000').toLowerCase()).digest('base64url');
 }
 

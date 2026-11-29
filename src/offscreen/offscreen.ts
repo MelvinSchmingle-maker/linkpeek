@@ -13,10 +13,19 @@ import { summarise, providersFor } from '../core/summary/engine';
 import { summaryInputFor, type ReadText } from '../core/summary/input';
 import type { SummaryEngine } from '../core/summary/provider';
 import type { RemoteConfig } from '../core/summary/remote';
-import { isOffscreenRequest, type OffscreenResponse } from './messages';
+import { isOffscreenRequest, type OffscreenReadResponse, type OffscreenResponse } from './messages';
+import type { PageArticle } from '../core/story/page';
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse: (r: OffscreenResponse) => void) => {
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse: (r: OffscreenResponse | OffscreenReadResponse) => void) => {
   if (!isOffscreenRequest(msg)) return false;
+  if (msg.type === 'read-article') {
+    try {
+      sendResponse({ ok: true, article: readArticle(msg.html, msg.url) });
+    } catch (e) {
+      sendResponse({ ok: false, error: String(e) });
+    }
+    return false;
+  }
   assess(msg.raw, msg.headline, msg.engine, msg.remote).then(
     (assessment) => sendResponse({ ok: true, assessment }),
     (e: unknown) => sendResponse({ ok: false, error: String(e) }),
@@ -68,3 +77,30 @@ function withoutLeadingTitle(text: string, title: string | undefined): string {
   return start.toLowerCase().startsWith(t.toLowerCase()) ? start.slice(t.length).trimStart() : text;
 }
 
+
+/**
+ * The article the reader is on (D80), read from a copy of the page's markup with the same reader as link previews
+ * (parsed, never run). Whole: the reader found the full article and nothing says it's cut short.
+ */
+function readArticle(html: string, url: string): PageArticle {
+  const ex = extractHtml(html, url);
+  const a = assessHtml({ requestedUrl: url, finalUrl: url, status: 200 }, html, ex);
+  const m = ex.metadata;
+  // The reader keeps the opening paragraphs only (40): a longer article isn't all there.
+  const kept = ex.paragraphs.join(' ').split(/\s+/).filter(Boolean).length;
+  const problem: PageArticle['problem'] =
+    a.failure === 'paywall' ? 'paywall' : a.failure === 'login-wall' ? 'login' : a.evidence === 'unavailable' || a.evidence === 'headline-only' ? (ex.articleWords ? 'unreadable' : 'not-article') : undefined;
+  return {
+    ...(m.title || ex.title ? { title: (m.title || ex.title).trim() } : {}),
+    ...(m.siteName ? { siteName: m.siteName } : {}),
+    ...(m.canonical ? { canonical: m.canonical } : {}),
+    ...(m.description ? { description: m.description } : {}),
+    ...(m.published ? { published: m.published } : {}),
+    ...(m.modified ? { modified: m.modified } : {}),
+    ...(ex.language ? { language: ex.language } : {}),
+    paragraphs: ex.paragraphs,
+    words: ex.articleWords,
+    whole: a.evidence === 'full' && !a.extract?.truncated && kept >= ex.articleWords * 0.9 && m.isAccessibleForFree !== false && !ex.signals.hasPaywallElement,
+    ...(problem ? { problem } : {}),
+  };
+}

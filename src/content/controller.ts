@@ -26,7 +26,7 @@ import { demoResult, isDemoKey } from './fixtures';
 import type { ContentMessage, ContentResponse, SiteStatus, WorkerMessage } from './messages';
 import type { CorrectionsResult } from '../core/source/corrections';
 import { htmlLinksIn, LinkScanner } from './scanner';
-import { StoryRun } from './story-run';
+import { StoryRun, type StoryTarget } from './story-run';
 
 const DEMO_ATTR = 'data-linkpeek-demo';
 /** Demo results only ever appear on LinkPeek's own local test server. */
@@ -151,36 +151,47 @@ export class PageController {
       case 'story': {
         const link = this.findLink(msg.url);
         if (!link) return { ok: false };
-        this.openStory(link, msg.selection);
+        this.openStory({ kind: 'link', link, ...(msg.selection ? { selection: msg.selection } : {}) }, msg.clickedAt);
+        return { ok: true };
+      }
+      case 'story-page':
+        this.openStory({ kind: 'page' }, msg.clickedAt);
+        return { ok: true };
+      case 'story-selection': {
+        // The selection as the page has it, line breaks and all, when it's the one Chrome sent.
+        const live = this.doc.getSelection()?.toString().trim();
+        const sent = msg.selection.trim();
+        const text = live && live.replace(/\s+/g, ' ').startsWith(sent.replace(/\s+/g, ' ').slice(0, 100)) ? live : sent;
+        if (!text) return { ok: false };
+        this.openStory({ kind: 'selection', text }, msg.clickedAt);
         return { ok: true };
       }
     }
   }
 
   /**
-   * Right-click > "LinkPeek – Story Search": open a Story Search card on the
-   * link, with a temporary icon if it has none. The link itself is never
-   * opened or fetched.
+   * Right-click > "Summarise with LinkPeek": on a link, a card by the link, with a temporary icon if it has none
+   * (the link itself is never opened or fetched); on the page or a selection (D80), a panel over the page.
    */
-  private openStory(link: HTMLAnchorElement, selection: string | undefined): void {
+  private openStory(target: StoryTarget, clickedAt?: number): void {
     this.storyRun?.cancel();
-    let button = this.buttons.get(link);
-    let remove: (() => void) | undefined;
-    if (!button?.isConnected || !(button.getRootNode() instanceof ShadowRoot)) {
-      const made = attachIcon(link, (b) => this.toggleCard(link, b, remove));
-      button = made.button;
-      remove = () => {
-        if (isOurHost(made.host)) made.host.remove();
-        this.tempIcons.delete(made.host);
-      };
-      this.tempIcons.add(made.host);
-    }
-    const run = new StoryRun(link, selection, (state) => {
-      if (this.storyRun === run && this.cards.openFor === link) this.cards.update({ kind: 'story', state });
-    });
-    this.storyRun = run;
     this.shown = undefined;
-    this.cards.open(link, button, { kind: 'story', state: { kind: 'progress', stage: 'extracting' } }, {
+    const link = target.kind === 'link' ? target.link : undefined;
+    const run = new StoryRun(
+      target,
+      (state) => {
+        const ours = this.storyRun === run && (link ? this.cards.openFor === link : this.cards.panelOpen);
+        if (!ours) return;
+        this.cards.update({ kind: 'story', state });
+        // The report is on screen once the browser has drawn it: that's when the total is taken.
+        if (state.kind === 'report' && state.timing?.displayedAt === undefined) requestAnimationFrame(() => requestAnimationFrame(() => run.displayed()));
+      },
+      clickedAt,
+      this.doc,
+    );
+    this.storyRun = run;
+    let remove: (() => void) | undefined;
+    const callbacks = {
       onFeedback: async () => undefined,
       onClosed: () => {
         run.cancel();
@@ -190,7 +201,24 @@ export class PageController {
       onStoryConfirm: () => run.confirm(),
       onStoryCancel: () => run.cancel(),
       onStoryRetry: () => run.retry(),
-    });
+    };
+    const first = { kind: 'story' as const, state: { kind: 'progress' as const, stage: 'extracting' as const } };
+    if (!link) {
+      this.cards.openPanel(first, callbacks);
+      void run.begin();
+      return;
+    }
+    let button = this.buttons.get(link);
+    if (!button?.isConnected || !(button.getRootNode() instanceof ShadowRoot)) {
+      const made = attachIcon(link, (b) => this.toggleCard(link, b, remove));
+      button = made.button;
+      remove = () => {
+        if (isOurHost(made.host)) made.host.remove();
+        this.tempIcons.delete(made.host);
+      };
+      this.tempIcons.add(made.host);
+    }
+    this.cards.open(link, button, first, callbacks);
     // The link isn't drawn, so no card could open.
     if (this.cards.openFor !== link) {
       run.cancel();

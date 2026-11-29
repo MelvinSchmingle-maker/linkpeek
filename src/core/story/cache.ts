@@ -20,7 +20,10 @@ interface Entry {
 }
 
 export async function storyKey(req: StoryRequestClues): Promise<string> {
-  const text = JSON.stringify([req.url, req.headline?.text, req.slug, req.date, req.description?.text, req.selection]);
+  const parts: unknown[] = [req.url, req.headline?.text, req.slug, req.date, req.description?.text, req.selection];
+  // A page or a selection (D80) is its own question: the article's or post's text decides the answer too.
+  if (req.mode && req.mode !== 'link') parts.push(req.mode, req.article?.text, req.article?.complete, req.post?.text);
+  const text = JSON.stringify(parts);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return btoa(String.fromCharCode(...new Uint8Array(digest)).slice(0, 18)).replace(/[+/=]/g, '');
 }

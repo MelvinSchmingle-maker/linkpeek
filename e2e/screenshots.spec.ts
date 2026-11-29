@@ -97,7 +97,7 @@ test('screenshots: Story Search', async ({ page, context }) => {
     await card.getByRole('button', { name: 'Search' }).click();
     await expect(card.locator('.stage.active')).toContainText('Analysing relevant sources', { timeout: 10_000 });
     await shoot(`progress-${scheme}`);
-    await expect(card.getByRole('heading', { name: 'What happened?' })).toBeVisible({ timeout: 10_000 });
+    await expect(card.getByRole('heading', { name: 'Summary' })).toBeVisible({ timeout: 10_000 });
     await shoot(`report-${scheme}`);
     await story(`${TEST_SERVER}/p/889123`);
     await expect(card).toContainText("LinkPeek won't guess.", { timeout: 10_000 });
@@ -112,4 +112,82 @@ test('screenshots: Story Search', async ({ page, context }) => {
     await expect(card).toContainText("There isn't enough information");
     await shoot(`insufficient-${scheme}`);
   }
+});
+
+test('screenshots: Summarise with LinkPeek (D80)', async ({ page, context }) => {
+  const dir = 'docs/screenshots/summarise';
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  await worker.evaluate(() => chrome.storage.local.set({ storySearchConsent: true }));
+  // Sharp images for people to look at: twice the pixels.
+  const cdp = await context.newCDPSession(page);
+  const click = (item: string, extra: Record<string, string> = {}) =>
+    worker.evaluate(
+      async ({ item, extra, url }) => {
+        const tab = (await chrome.tabs.query({})).find((t) => t.url === url)!;
+        await (globalThis as unknown as { __linkpeekMenuClick: (i: unknown, t: unknown) => Promise<void> }).__linkpeekMenuClick({ menuItemId: item, frameId: 0, editable: false, pageUrl: url, ...extra }, tab);
+      },
+      { item, extra, url: page.url() },
+    );
+  const card = page.locator('[data-linkpeek="card"] .card.story');
+  const open = async (url: string, scheme: 'light' | 'dark' = 'light') => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.goto(url);
+  };
+  /** The whole popup, scrolled content and all, with the technical details open. */
+  const whole = async (name: string) => {
+    await card.locator('details.story-tech summary').click();
+    await card.evaluate((c) => {
+      (c as HTMLElement).style.setProperty('max-height', 'none', 'important');
+      (c.querySelector('.story-body') as HTMLElement).style.setProperty('overflow', 'visible', 'important');
+    });
+    const box = (await card.boundingBox())!;
+    await page.setViewportSize({ width: 1280, height: Math.ceil(box.y + box.height + 40) });
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: Math.ceil(box.y + box.height + 40), deviceScaleFactor: 2, mobile: false });
+    const c = (await card.boundingBox())!;
+    await page.screenshot({ path: `${dir}/${name}.png`, clip: { x: c.x - 12, y: Math.max(0, c.y - 12), width: c.width + 24, height: c.height + 24 } });
+  };
+
+  // An open article: the panel over the page, as the reader sees it, then all of it.
+  await open('http://northernpost.example:4173/journey/seven-injured.html');
+  await click('linkpeek-summarise-page');
+  await expect(card.locator('.story-type')).toHaveText('Full article summary', { timeout: 15_000 });
+  await expect(card.locator('.story-took')).toHaveText(/^Took/);
+  await page.screenshot({ path: `${dir}/full-article-in-page.png` });
+  await whole('full-article');
+
+  // A misleading link, never opened.
+  await open('http://coastnews.example:4173/journey/index.html');
+  await click('linkpeek-story', { linkUrl: 'http://dailyledger.example:4173/2026/11/24/mayor-kovac-resigns' });
+  await expect(card.locator('.story-headline-check .story-verdict')).toHaveText('Contradicted', { timeout: 15_000 });
+  await expect(card.locator('.story-took')).toHaveText(/^Took/);
+  await page.screenshot({ path: `${dir}/link-jist-in-page.png` });
+  await whole('link-jist-contradicted');
+
+  // A social media post.
+  await open('http://chirp.example:4173/journey/post.html');
+  await click('linkpeek-summarise-page');
+  await expect(card.locator('.story-type')).toHaveText('Post Jist', { timeout: 15_000 });
+  await expect(card.locator('.story-took')).toHaveText(/^Took/);
+  await whole('post-jist');
+
+  // Behind a paywall: partial, and says so.
+  await open('http://northernpost.example:4173/journey/paywalled.html');
+  await click('linkpeek-summarise-page');
+  await expect(card.locator('.story-type')).toHaveText('Partial article summary', { timeout: 15_000 });
+  await expect(card.locator('.story-took')).toHaveText(/^Took/);
+  await whole('partial-article');
+
+  // Dark mode, and the slow story while it waits.
+  await open('http://northernpost.example:4173/journey/seven-injured.html', 'dark');
+  await click('linkpeek-summarise-page');
+  await expect(card.locator('.story-type')).toHaveText('Full article summary', { timeout: 15_000 });
+  await expect(card.locator('.story-took')).toHaveText(/^Took/);
+  await page.screenshot({ path: `${dir}/full-article-in-page-dark.png` });
+  await open('http://coastnews.example:4173/journey/index.html');
+  await click('linkpeek-story', { linkUrl: 'http://northernpost.example:4173/2026/11/23/old-lighthouse-restored' });
+  await expect(card.locator('.stage.active')).toContainText('Searching for matching stories');
+  const c = (await card.boundingBox())!;
+  await page.screenshot({ path: `${dir}/waiting.png`, clip: { x: c.x - 12, y: Math.max(0, c.y - 12), width: c.width + 24, height: c.height + 24 } });
 });

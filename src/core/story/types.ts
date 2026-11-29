@@ -91,6 +91,30 @@ export interface StoryRequestClues {
   keywords?: string[];
   language?: string;
   selection?: string;
+  /** What the reader asked about (D80). Absent: a link. */
+  mode?: StoryMode;
+  /** Mode "page": the article the reader is on, as their browser showed it. */
+  article?: SentArticle;
+  /** Mode "selection": the text they selected, or the post they're on. */
+  post?: SentPost;
+}
+
+/** "Summarise with LinkPeek" (D80): a link they haven't opened, the page they're on, or text they selected. */
+export type StoryMode = 'link' | 'page' | 'selection';
+
+export interface SentArticle {
+  /** The article's text, paragraphs separated by blank lines, at most 12,000 characters. */
+  text: string;
+  /** All of it was read (not cut short, no paywall). */
+  complete: boolean;
+  words: number;
+  published?: string;
+  modified?: string;
+}
+
+export interface SentPost {
+  text: string;
+  social: boolean;
 }
 
 export interface StoryRequestBody extends StoryRequestClues {
@@ -187,6 +211,54 @@ export interface StoryReport {
   searchedFor: string;
   /** When the investigation ran (ISO date-time). */
   checkedAt: string;
+  /** Which summary this is (D80). Absent: a Link Jist. */
+  kind?: SummaryKind;
+  /** What the article or post itself says. `gistFrom`: written from it, or its own opening sentences. */
+  gist?: string;
+  gistFrom?: 'summary' | 'opening';
+  /** The article's (or post's) own claims, each checked against the reports. */
+  articleClaims?: ArticleClaim[];
+  timeline?: Timeline;
+}
+
+/**
+ * Which summary the reader gets (D80). Link Jist: what a linked article appears to say, from the link and other
+ * reports, without opening it. Full article summary: the article itself, read on the page and checked against
+ * other reports. Partial article summary: only part of it could be read. Post Jist: a social media post. Selection
+ * Jist: other selected text.
+ */
+export type SummaryKind = 'link-jist' | 'full-article' | 'partial-article' | 'post-jist' | 'selection-jist';
+
+export type ArticleClaimStatus = 'established' | 'single-source' | 'disputed' | 'contradicted' | 'unsupported';
+export interface ArticleClaim {
+  text: string;
+  status: ArticleClaimStatus;
+  articleQuote: string;
+  sources: number[];
+  evidence: Evidence[];
+  /** Contradicted by a different number: the reports' number. */
+  theirs?: string;
+}
+
+export type TimelineFlag = 'updated-before-published' | 'dated-in-future' | 'old-story' | 'reports-older' | 'before-event' | 'reports-spread';
+export interface Timeline {
+  published?: string;
+  publishedFrom?: 'article' | 'link';
+  updated?: string;
+  event?: { text: string; sources: number[] };
+  reports: { n: number; published: string }[];
+  flags: TimelineFlag[];
+}
+
+/** How long each stage took on the server (milliseconds, measured there). */
+export interface StageTimings {
+  identifyMs: number;
+  searchMs: number;
+  searches: number;
+  evidenceMs: number;
+  aiMs: number;
+  verifyMs: number;
+  totalMs: number;
 }
 
 export type StoryStage = 'extracting' | 'searching' | 'analysing' | 'writing';

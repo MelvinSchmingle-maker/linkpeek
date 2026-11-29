@@ -27,11 +27,16 @@ import type {
   StoryErrorCode,
   StoryReport,
   StoryRequestBody,
+  ArticleClaim,
+  ArticleClaimStatus,
+  StageTimings,
+  SummaryKind,
+  TimelineFlag,
 } from './types';
 
 export type StoryEvent =
   | { kind: 'stage'; stage: 'searching' | 'analysing' | 'writing'; found?: number }
-  | { kind: 'report'; report: StoryReport }
+  | { kind: 'report'; report: StoryReport; timings?: StageTimings }
   | { kind: 'error'; code: StoryErrorCode };
 
 /** The server's own limit is 60 seconds. */
@@ -136,7 +141,8 @@ function lineEvent(v: unknown): StoryEvent | undefined {
   if (o.stage === 'analysing') return { kind: 'stage', stage: 'analysing', ...(Number.isInteger(o.found) ? { found: o.found as number } : {}) };
   if ('report' in o) {
     const report = parseReport(o.report);
-    return report ? { kind: 'report', report } : undefined;
+    const timings = parseTimings(o.timings);
+    return report ? { kind: 'report', report, ...(timings ? { timings } : {}) } : undefined;
   }
   if (typeof o.error === 'string') {
     const map: Record<string, StoryErrorCode> = {
@@ -286,5 +292,67 @@ export function parseReport(v: unknown): StoryReport | undefined {
     ...(headline ? { headline } : {}),
     searchedFor: str(o.searchedFor, 220) ?? '',
     checkedAt: typeof o.checkedAt === 'string' && !Number.isNaN(Date.parse(o.checkedAt)) ? o.checkedAt : new Date().toISOString(),
+    ...modeParts(o, numbers, evidence),
   };
+}
+
+const KINDS_OF_SUMMARY: readonly SummaryKind[] = ['link-jist', 'full-article', 'partial-article', 'post-jist', 'selection-jist'];
+const CLAIM_STATUSES: readonly ArticleClaimStatus[] = ['established', 'single-source', 'disputed', 'contradicted', 'unsupported'];
+const FLAGS: readonly TimelineFlag[] = ['updated-before-published', 'dated-in-future', 'old-story', 'reports-older', 'before-event', 'reports-spread'];
+/** "2025-04-21", "2025-04", or a time with its zone. */
+const STAMP = /^(19|20)\d{2}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01])(T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?)?$/;
+const stamp = (v: unknown) => (typeof v === 'string' && STAMP.test(v) ? v : undefined);
+
+/** The parts a page or a selection adds (D80), each checked like the rest. */
+function modeParts(o: Record<string, unknown>, numbers: Set<number>, evidence: (x: unknown) => Evidence[]): Partial<StoryReport> {
+  const out: Partial<StoryReport> = {};
+  const kind = oneOf(o.kind, KINDS_OF_SUMMARY);
+  if (kind) out.kind = kind;
+  const gist = str(o.gist, 620);
+  if (gist) {
+    out.gist = gist;
+    out.gistFrom = o.gistFrom === 'summary' ? 'summary' : 'opening';
+  }
+  if (Array.isArray(o.articleClaims)) {
+    const claims: ArticleClaim[] = [];
+    for (const c of (o.articleClaims as Record<string, unknown>[]).slice(0, 4)) {
+      const text = str(c?.text, 400);
+      const status = oneOf(c?.status, CLAIM_STATUSES);
+      const articleQuote = str(c?.articleQuote, 320);
+      if (!text || !status || !articleQuote) continue;
+      const ev = evidence(c.evidence);
+      const theirs = typeof c.theirs === 'string' && /^[\d.,]{1,12}$/.test(c.theirs) ? c.theirs : undefined;
+      claims.push({ text, status, articleQuote, sources: [...new Set(ev.map((e) => e.source))], evidence: ev, ...(theirs ? { theirs } : {}) });
+    }
+    out.articleClaims = claims;
+  }
+  const t = o.timeline as Record<string, unknown> | undefined;
+  if (t && typeof t === 'object' && !Array.isArray(t)) {
+    const published = stamp(t.published);
+    const updated = stamp(t.updated);
+    const ev = t.event as Record<string, unknown> | undefined;
+    const eventText = ev && typeof ev === 'object' ? str(ev.text, 300) : undefined;
+    const eventSources = ev && Array.isArray(ev.sources) ? (ev.sources as unknown[]).filter((n): n is number => Number.isInteger(n) && numbers.has(n as number)) : [];
+    const reports = Array.isArray(t.reports)
+      ? (t.reports as Record<string, unknown>[]).filter((r) => r && Number.isInteger(r.n) && numbers.has(r.n as number) && stamp(r.published)).map((r) => ({ n: r.n as number, published: r.published as string })).slice(0, 8)
+      : [];
+    const flags = Array.isArray(t.flags) ? [...new Set((t.flags as unknown[]).filter((f): f is TimelineFlag => FLAGS.includes(f as TimelineFlag)))] : [];
+    out.timeline = {
+      ...(published ? { published, publishedFrom: t.publishedFrom === 'article' ? ('article' as const) : ('link' as const) } : {}),
+      ...(updated ? { updated } : {}),
+      ...(eventText ? { event: { text: eventText, sources: eventSources } } : {}),
+      reports,
+      flags,
+    };
+  }
+  return out;
+}
+
+/** The server's stage timings, if they're whole, plausible numbers (D80). */
+export function parseTimings(v: unknown): StageTimings | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const keys = ['identifyMs', 'searchMs', 'searches', 'evidenceMs', 'aiMs', 'verifyMs', 'totalMs'] as const;
+  if (!keys.every((k) => Number.isInteger(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 600_000)) return undefined;
+  return Object.fromEntries(keys.map((k) => [k, o[k] as number])) as unknown as StageTimings;
 }

@@ -6,10 +6,48 @@
  * The extension sends what the page said about one link (its headline, the
  * card's teaser, nearby text, the address's origin and path, a date), the
  * user's selection if they made one, and a random install ID for rate limits.
- * Never the current page's address, cookies, or anything about the person.
+ * Never cookies or anything about the person. The current page's address and
+ * article text only when the reader asked about that page itself
+ * ("Summarise with LinkPeek" on the page, mode "page"), and the text they
+ * selected only when they asked about it (mode "selection").
  */
 
-export const MAX_STORY_BODY_BYTES = 16 * 1024;
+export const MAX_STORY_BODY_BYTES = 48 * 1024;
+
+/**
+ * What the reader asked about (D80): a link they haven't opened (the default), the page they're reading, or text
+ * they selected (a social media post, say).
+ */
+export type StoryMode = 'link' | 'page' | 'selection';
+export const STORY_MODES: readonly StoryMode[] = ['link', 'page', 'selection'];
+
+/**
+ * Which summary the reader gets, named so they know what it rests on (D80). Link Jist: what a linked article
+ * appears to say, from the link and other reports, without opening it. Full article summary: the article itself,
+ * read on the page, checked against other reports. Partial article summary: only part of it could be read (the
+ * part before a paywall, say). Post Jist: a social media post, as shown on the page. Selection Jist: other text the
+ * reader selected.
+ */
+export type SummaryKind = 'link-jist' | 'full-article' | 'partial-article' | 'post-jist' | 'selection-jist';
+
+/** The article the reader is on, as their browser showed it (mode "page"). */
+export interface SentArticle {
+  /** Its text, paragraphs separated by blank lines, at most 12,000 characters. */
+  text: string;
+  /** LinkPeek read the whole article: not cut short, not behind a paywall. */
+  complete: boolean;
+  words: number;
+  /** As the page gives them: "2025-04-21", or a time with its zone ("2025-04-21T09:30:00+01:00"). */
+  published?: string;
+  modified?: string;
+}
+
+/** Text the reader selected, or a social media post (mode "selection"). */
+export interface SentPost {
+  text: string;
+  /** It's on a social media site: a post, not an article. */
+  social: boolean;
+}
 
 export const CLUE_SOURCES = [
   'link-text',
@@ -56,6 +94,12 @@ export interface StoryRequest {
   keywords?: string[];
   language?: string;
   selection?: string;
+  /** What the reader asked about (D80). Absent: a link. */
+  mode?: StoryMode;
+  /** Mode "page" only. */
+  article?: SentArticle;
+  /** Mode "selection" only. */
+  post?: SentPost;
 }
 
 const LIMITS = {
@@ -69,6 +113,8 @@ const LIMITS = {
   section: 60,
   keyword: 40,
   selection: 1000,
+  article: 12_000,
+  post: 2000,
 };
 
 // ---------- Response ----------
@@ -176,6 +222,78 @@ export interface StoryReport {
   headline?: HeadlineCheck;
   searchedFor: string;
   checkedAt: string;
+  /** Which summary this is (D80). Absent in reports from before D80: a Link Jist. */
+  kind?: SummaryKind;
+  /**
+   * Mode "page" or "selection": what the article (or post) itself says, in two or three plain sentences, with no
+   * name or number it doesn't have. `gistFrom` says whether the AI wrote it or it's the article's own opening.
+   */
+  gist?: string;
+  gistFrom?: 'summary' | 'opening';
+  /** The article's (or post's) main claims, each checked against the reports (D80). */
+  articleClaims?: ArticleClaim[];
+  /** Dates: the article's or link's, the event's as the reports establish it, the reports', and anything odd (D80). */
+  timeline?: Timeline;
+}
+
+/**
+ * One of the article's own claims, checked against the reports. established: two or more independent reports from
+ * established sources support it, with passages. single-source: one does (or the support is weak). disputed: some
+ * support it and others say otherwise. contradicted: reports say otherwise (the opposite, or a different number)
+ * and none supports it. unsupported: no report found says it.
+ */
+export type ArticleClaimStatus = 'established' | 'single-source' | 'disputed' | 'contradicted' | 'unsupported';
+export interface ArticleClaim {
+  text: string;
+  status: ArticleClaimStatus;
+  /** The article's own words that make the claim. */
+  articleQuote: string;
+  sources: number[];
+  evidence: Evidence[];
+  /** Contradicted by a different number: the reports' number. */
+  theirs?: string;
+}
+
+export type TimelineFlag =
+  /** The page says it was updated before it was published. */
+  | 'updated-before-published'
+  /** Its date is after today. */
+  | 'dated-in-future'
+  /** Published more than OLD_STORY_DAYS ago: an old story may be shared as new. */
+  | 'old-story'
+  /** Every report found is much older than the article or link: it may repeat an older story. */
+  | 'reports-older'
+  /** The article or link is dated before the event the reports establish. */
+  | 'before-event'
+  /** The reports found were published over a long period: the story developed, or they're about different events. */
+  | 'reports-spread';
+
+export interface Timeline {
+  /** As given: "2025-04-21", or with a time and zone. */
+  published?: string;
+  /** Where it came from: the article's own page (mode "page"), or the link (its address or card). */
+  publishedFrom?: 'article' | 'link';
+  updated?: string;
+  /** When it happened, only as the reports establish it (their "when" detail), with its sources. */
+  event?: { text: string; sources: number[] };
+  /** The independent reports' dates, earliest first (copies of one report count once). */
+  reports: { n: number; published: string }[];
+  flags: TimelineFlag[];
+}
+
+/**
+ * How long each stage took on the server, in milliseconds, measured there (D80). The articles' text comes back
+ * with the search results, in the same requests, so reading them is part of `searchMs`; `evidenceMs` is the
+ * checking and sorting after. Not kept with a remembered report.
+ */
+export interface StageTimings {
+  identifyMs: number;
+  searchMs: number;
+  searches: number;
+  evidenceMs: number;
+  aiMs: number;
+  verifyMs: number;
+  totalMs: number;
 }
 
 /** Stages streamed to the extension while it waits, one JSON object per line. */
@@ -183,7 +301,7 @@ export type StoryEvent =
   | { stage: 'searching' }
   | { stage: 'analysing'; found: number }
   | { stage: 'writing' }
-  | { report: StoryReport }
+  | { report: StoryReport; timings?: StageTimings }
   | { error: StoryErrorCode };
 
 export type StoryErrorCode =
@@ -203,8 +321,41 @@ export type StoryErrorCode =
 
 const ALLOWED = new Set([
   'installId', 'url', 'shortened', 'headline', 'altHeadlines', 'description', 'context', 'slug', 'date', 'dateFrom',
-  'publisher', 'author', 'section', 'keywords', 'language', 'selection',
+  'publisher', 'author', 'section', 'keywords', 'language', 'selection', 'mode', 'article', 'post',
 ]);
+
+/** "2025-04-21", or a time with its zone, as a page's metadata gives it. */
+const STAMP = /^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** Longer text (an article, a post): whitespace kept to paragraph breaks. */
+function body(v: unknown, max: number): string | undefined | null {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/[ \t\f\v\r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!t || t.length > max) return null;
+  return t;
+}
+
+function article(v: unknown): SentArticle | undefined | null {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !['text', 'complete', 'words', 'published', 'modified'].includes(k))) return null;
+  const text = body(o.text, LIMITS.article);
+  if (!text || typeof o.complete !== 'boolean' || typeof o.words !== 'number' || !Number.isInteger(o.words) || o.words < 0 || o.words > 1_000_000) return null;
+  for (const k of ['published', 'modified'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !STAMP.test(o[k] as string))) return null;
+  return { text, complete: o.complete, words: o.words, ...(typeof o.published === 'string' ? { published: o.published } : {}), ...(typeof o.modified === 'string' ? { modified: o.modified } : {}) };
+}
+
+function post(v: unknown): SentPost | undefined | null {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => k !== 'text' && k !== 'social')) return null;
+  const text = body(o.text, LIMITS.post);
+  if (!text || typeof o.social !== 'boolean') return null;
+  return { text, social: o.social };
+}
 
 function text(v: unknown, max: number): string | undefined | null {
   if (v === undefined) return undefined;
@@ -282,8 +433,15 @@ export function parseStoryRequest(body: unknown): StoryRequest | undefined {
     }
   }
 
+  // What the reader asked about (D80): the page's article comes only with mode "page", a post only with "selection".
+  if (b.mode !== undefined && !STORY_MODES.includes(b.mode as StoryMode)) return undefined;
+  const mode = (b.mode as StoryMode | undefined) ?? 'link';
+  const art = article(b.article);
+  const pst = post(b.post);
+  if (art === null || pst === null) return undefined;
+  if ((art && mode !== 'page') || (pst && mode !== 'selection') || (mode === 'page' && !art) || (mode === 'selection' && !pst)) return undefined;
   // Something to search for: a headline, a description, a slug, nearby text or a selection.
-  if (!headline && !description && !slug && !context && !selection && !altHeadlines?.length) return undefined;
+  if (!headline && !description && !slug && !context && !selection && !altHeadlines?.length && !pst) return undefined;
 
   return {
     installId: b.installId,
@@ -302,5 +460,8 @@ export function parseStoryRequest(body: unknown): StoryRequest | undefined {
     ...(keywords?.length ? { keywords } : {}),
     ...(typeof b.language === 'string' ? { language: b.language } : {}),
     ...(selection ? { selection } : {}),
+    ...(mode !== 'link' ? { mode } : {}),
+    ...(art ? { article: art } : {}),
+    ...(pst ? { post: pst } : {}),
   };
 }

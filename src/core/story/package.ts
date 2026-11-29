@@ -18,7 +18,7 @@ export type StoryPackage =
 
 /** One line of "what will be sent", in the order the card shows them. */
 export interface PreviewLine {
-  label: 'headline' | 'other-headline' | 'description' | 'nearby-text' | 'address' | 'date' | 'publisher' | 'selection';
+  label: 'headline' | 'other-headline' | 'description' | 'nearby-text' | 'address' | 'date' | 'publisher' | 'selection' | 'article' | 'post';
   text: string;
   from?: ClueSource;
 }
@@ -70,13 +70,28 @@ export function buildPackage(clues: StoryClues | undefined): StoryPackage {
   return { ok: true, request, preview: previewLines(request), searchText };
 }
 
+/**
+ * A page or a selection (D80): its request is built from what LinkPeek read (page.ts), and the card shows the
+ * same "what will be sent" first, the article's length rather than all of it.
+ */
+export function packageFor(request: StoryRequestClues): StoryPackage {
+  const searchText = [request.headline?.text, request.description?.text, request.selection, request.post?.text, request.article?.text.slice(0, 400)].filter(Boolean).join(' ');
+  if (new Set(contentWords(searchText)).size < MIN_SEARCH_WORDS) return { ok: false, reason: 'insufficient' };
+  return { ok: true, request, preview: previewLines(request), searchText };
+}
+
 function previewLines(r: StoryRequestClues): PreviewLine[] {
   const lines: PreviewLine[] = [];
+  if (r.article) {
+    const words = r.article.text.split(/\s+/).filter(Boolean).length;
+    lines.push({ label: 'article', text: `${words.toLocaleString('en-GB')} words of this article's text${r.article.complete ? '' : ' (only part of the article could be read)'}` });
+  }
+  if (r.post) lines.push({ label: 'post', text: r.post.text.length > 300 ? `${r.post.text.slice(0, 300)}…` : r.post.text });
   if (r.headline) lines.push({ label: 'headline', text: r.headline.text, from: r.headline.from });
   for (const a of r.altHeadlines ?? []) lines.push({ label: 'other-headline', text: a.text, from: a.from });
   if (r.description) lines.push({ label: 'description', text: r.description.text, from: r.description.from });
   if (r.context) lines.push({ label: 'nearby-text', text: r.context.text, from: r.context.from });
-  if (r.selection) lines.push({ label: 'selection', text: r.selection, from: 'selection' });
+  if (r.selection && !r.post) lines.push({ label: 'selection', text: r.selection, from: 'selection' });
   lines.push({ label: 'address', text: r.url, ...(r.slug ? { from: 'url-slug' as const } : {}) });
   if (r.date) lines.push({ label: 'date', text: r.date, ...(r.dateFrom ? { from: r.dateFrom } : {}) });
   if (r.publisher) lines.push({ label: 'publisher', text: r.publisher });

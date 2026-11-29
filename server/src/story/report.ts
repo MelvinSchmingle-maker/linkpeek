@@ -36,8 +36,9 @@
  * - If everything the AI wrote is dropped for stating what no source says,
  *   its matching isn't trusted either: no reliable match (D65).
  */
+import { checkArticleClaims, checkGist, ownText } from './modes.js';
 import type { AiClaim, AiReport } from './analyse.js';
-import type { Claim, Evidence, EvidenceDepth, InvestigationConfidence, MatchStatus, ReportNote, ReportSource, SourceKind, StoryReport, StoryRequest } from './contract.js';
+import type { ArticleClaim, Claim, Evidence, EvidenceDepth, InvestigationConfidence, MatchStatus, ReportNote, ReportSource, SourceKind, StoryReport, StoryRequest } from './contract.js';
 import { checkClaim, datesWritten, isAllegation, unsupportedSpecifics, type ClaimCheck, type ClaimContext } from './evidence.js';
 import { assessHeadline } from './headline.js';
 import { capMatch, type LinkProfile, type Scored } from './match.js';
@@ -350,6 +351,18 @@ export function finalise(input: FinaliseInput): StoryReport {
   const headlineText = req.headline && req.headline.confidence !== 'low' ? req.headline.text : undefined;
   const headline = assessHeadline({ headline: headlineText, ai: ai.headline, vague, hits, eligible, number, extras, clean, depths: input.depths });
 
+  // 8. Page and selection modes (D80): what the article (or post) itself says, and its claims against the reports.
+  const own = ownText(req);
+  let gist: string | undefined;
+  let articleClaims: ArticleClaim[] | undefined;
+  if (own && req.mode && req.mode !== 'link') {
+    gist = checkGist(ai.gist, own, clean);
+    if (ai.gist && !gist) stats.ungrounded++;
+    const checked = checkArticleClaims({ claims: ai.article_claims ?? [], own, ctx, clean, number, strongIdx, grouping, kinds, eligible });
+    stats.ungrounded += checked.dropped;
+    articleClaims = checked.claims;
+  }
+
   const strip = <T extends Checked>(c: T): Omit<T, 'cited'> => {
     const rest: Omit<T, 'cited'> & { cited?: number[] } = { ...c };
     delete rest.cited;
@@ -375,6 +388,8 @@ export function finalise(input: FinaliseInput): StoryReport {
     independent,
     notes,
     ...(headline ? { headline } : {}),
+    ...(gist ? { gist, gistFrom: 'summary' as const } : {}),
+    ...(articleClaims ? { articleClaims } : {}),
   };
 }
 

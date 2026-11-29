@@ -112,3 +112,22 @@ export function cleanHits(hits: SearchHit[]): Cleaned {
   }
   return { hits: out, withdrawn, injection: stats.injection };
 }
+
+/**
+ * The reader's own article or post (D80) is cleaned the same way: a sentence addressed to an AI is taken out, so
+ * it can't steer the report or be quoted as the article's claim. Paragraph breaks are kept.
+ */
+export function cleanOwnText(text: string): { text: string; injection: number } {
+  let injection = 0;
+  const paragraphs = text.split(/\n{2,}/).map((p) => {
+    const kept = sentences(p).filter((s) => {
+      if (INJECTION.some((x) => x.test(s))) {
+        injection++;
+        return false;
+      }
+      return true;
+    });
+    return kept.join(' ').replace(/\s+/g, ' ').trim();
+  });
+  return { text: paragraphs.filter(Boolean).join('\n\n'), injection };
+}

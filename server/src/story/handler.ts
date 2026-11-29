@@ -139,7 +139,8 @@ export async function handleStory(request: Request, deps: StoryDeps): Promise<Re
           // Brave's terms reserve storing results for custom plans, so a report built on Brave results isn't kept.
           const brave = result.metrics.providersUsed.includes('brave');
           if (result.report.status !== 'report-failed' && !brave) deps.cache.set(key, result.report, ttlFor(result.report, new Date()));
-          send({ report: result.report });
+          // How long each stage took (D80). A remembered report is sent without them: they'd be another search's.
+          send({ report: result.report, timings: { ...result.timings, totalMs: Math.max(result.timings.totalMs, Math.round(now() - started)) } });
         } else {
           outcome = result.code;
           send({ error: result.code });

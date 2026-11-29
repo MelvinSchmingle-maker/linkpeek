@@ -20,7 +20,8 @@ import { cacheKey, hostname, sameOrigin } from '../core/retrieve/url';
 import type { LinkResult } from '../core/types';
 import { getInstallId } from '../core/storage/install-id';
 import { getSettings } from '../core/storage/settings';
-import { OFFSCREEN_TARGET, type OffscreenRequest, type OffscreenResponse } from '../offscreen/messages';
+import { OFFSCREEN_TARGET, type OffscreenReadResponse, type OffscreenRequest, type OffscreenResponse } from '../offscreen/messages';
+import type { PageArticle } from '../core/story/page';
 
 export interface RetrieveRequest {
   type: 'retrieve';
@@ -171,4 +172,21 @@ function hash(s: string): string {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(36);
+}
+
+/**
+ * "Summarise with LinkPeek" on the page (D80): the article the reader is on, read from a copy of the page's markup
+ * in the offscreen document. Undefined when it can't be read.
+ */
+export async function readPage(html: string, url: string): Promise<PageArticle | undefined> {
+  await ensureOffscreen();
+  clearTimeout(idleTimer);
+  try {
+    const res = (await chrome.runtime.sendMessage({ target: OFFSCREEN_TARGET, type: 'read-article', html, url } satisfies OffscreenRequest)) as OffscreenReadResponse | undefined;
+    return res?.ok ? res.article : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    idleTimer = setTimeout(() => void chrome.offscreen.closeDocument().catch(() => undefined), OFFSCREEN_IDLE_MS);
+  }
 }

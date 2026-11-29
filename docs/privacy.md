@@ -32,9 +32,9 @@ The server passes the text to Anthropic, whose Claude model writes the summary, 
 
 The server doesn't store the text and logs only counts and timings. The server's host, Vercel, also sees your IP address, as any website you visit does. LinkPeek uses it only to count requests for the rate limit (a count lasts 10 minutes at most) and doesn't log it. The install ID is 128 random bits made on your device, used only to limit how many summaries one install can ask for, replaced every 30 days and deleted when you switch AI summaries off. Paywalled and partial pages are never sent. Switching back to either free option stops all of this at once.
 
-### If you run a Story Search
+### If you run a Story Search ("Summarise with LinkPeek")
 
-Only when you right-click a link and choose **LinkPeek – Story Search**. The first time, the card shows exactly what will be sent, each item with where it came from, and nothing is sent until you press **Search**. After that, searches start straight away; Settings can make it ask again.
+Only when you right-click a link, the page, or text you selected, and choose **Summarise with LinkPeek**. The first time, the card shows exactly what will be sent, each item with where it came from, and nothing is sent until you press **Search**. After that, searches start straight away; Settings can make it ask again.
 
 LinkPeek reads what the page says about that one link, on your computer, and sends LinkPeek's server:
 - the link's address, without anything after "?" or "#" (those parts can carry tokens)
@@ -45,11 +45,16 @@ LinkPeek reads what the page says about that one link, on your computer, and sen
 - the page's language
 - a random install ID, used only for rate limits
 
-Email addresses and phone numbers are removed from all of that first. LinkPeek never sends:
-- the address of the page you're on
+Email addresses and phone numbers are removed from all of that first. For a link, LinkPeek never sends:
+- the address of the page you're on (it does for the page itself, below, because that's what you asked about)
 - your cookies, logins or browsing history
 - anything you've typed into the page, form fields or editable areas, or hidden text
 - the whole page
+
+**On the page itself, or a selection** (D80), it's different, because you asked about what you're reading:
+- for the page: the article's text (whole paragraphs, at most 12,000 characters), its headline, description, publisher, published and updated times, and the page's address without anything after "?" or "#". The page is read on your computer, in LinkPeek's own hidden page, from a copy of its markup: the markup itself is never sent. Pages on your own computer or private network (localhost, 192.168.x.x, .local) and pages with a password box are never read or sent.
+- for a selection: the text you selected (at most 2,000 characters) and the page's address without anything after "?" or "#". On a social media site, right-clicking the page sends the post as the page shows it; its links, shortened ones included, are never followed.
+- Email addresses and phone numbers are removed from these too.
 
 LinkPeek's server turns these into search queries and sends the queries to a web search service (Exa, or Tavily when Exa can't answer), which sees the queries but not you. It then sends what was sent plus the search results to Anthropic, whose Claude model compares them and writes the report, under Anthropic's API terms. The link itself is never opened, by your browser or by the server.
 

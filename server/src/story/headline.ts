@@ -115,7 +115,15 @@ interface NumberInText {
 const SENTENCE_END = /[.!?¶;](?:\s|$)/;
 const notNumber = (t: string) => !/^\d/.test(t);
 
-/** Each number in a text with the words around it (D79). */
+/** Where a clause ends: a number's context words come from its own clause. */
+const CLAUSE_END = /[,.;:!?¶()]/;
+const MONTH_WORD = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
+const YEAR = /^(19|20)\d{2}$/;
+
+/**
+ * Each number in a text with the words around it (D79). A day of the month ("21 April") or a year is part of a
+ * date, not a count: dates have their own rules, so they're left out here.
+ */
 function numbersWithContext(text: string): NumberInText[] {
   const out: NumberInText[] = [];
   for (const m of text.matchAll(NUMBER)) {
@@ -123,12 +131,18 @@ function numbersWithContext(text: string): NumberInText[] {
     const n = NUMBER_WORDS[raw] ?? raw.replace(/[,.](?=\d{3}\b)/g, '');
     const start = m.index!;
     const end = start + m[0].length;
-    const next = [...words(text.slice(Math.max(0, start - 30), start)).slice(-1), ...words(text.slice(end, end + 30)).slice(0, 1)]
-      .flatMap((w) => terms(w))
-      .filter(notNumber)
-      .map((w) => (w === 'aged' ? 'age' : w));
+    const prevWord = words(text.slice(Math.max(0, start - 20), start)).at(-1) ?? '';
+    const nextWord = words(text.slice(end, end + 20))[0] ?? '';
+    if (YEAR.test(n) || MONTH_WORD.test(prevWord) || MONTH_WORD.test(nextWord) || (nextWord === 'of' && MONTH_WORD.test(words(text.slice(end, end + 30))[1] ?? ''))) continue;
+    // What it counts: the meaningful word before it and the two after it, in its own clause ("aged 41",
+    // "seven injured", "three people were injured").
+    const clauseBefore = text.slice(Math.max(0, start - 40), start).split(CLAUSE_END).at(-1) ?? '';
+    const clauseAfter = text.slice(end, end + 40).split(CLAUSE_END)[0] ?? '';
+    const next = [...terms(clauseBefore).filter(notNumber).slice(-1), ...terms(clauseAfter).filter(notNumber).slice(0, 2)].map((w) => (w === 'aged' ? 'age' : w));
     // "88-year-old", "88 years old", "at the age of 88": the same as "aged 88".
-    if (/^\s*-?\s*years?[- ]old\b/i.test(text.slice(end, end + 12)) || /\bage(?:d| of)?\s*$/i.test(text.slice(Math.max(0, start - 12), start))) next.push('age');
+    // So is "dies at 88" in a headline.
+    const lead = text.slice(Math.max(0, start - 20), start);
+    if (/^\s*-?\s*years?[- ]old\b/i.test(text.slice(end, end + 12)) || /\bage(?:d| of)?\s*$/i.test(lead) || /\b(dies|died|dead)\s+at\s*$/i.test(lead)) next.push('age');
     // The sentence: back to the last sentence end before the number, on to the first after it.
     const before = text.slice(Math.max(0, start - 300), start);
     const last = [...before.matchAll(new RegExp(SENTENCE_END, 'g'))].at(-1);

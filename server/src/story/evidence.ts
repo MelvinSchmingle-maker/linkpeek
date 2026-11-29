@@ -444,6 +444,8 @@ export interface ClaimCheck {
   weak: boolean;
   /** Indexes of cited sources whose quote says the opposite of the claim: not counted as support. */
   contradicted: number[];
+  /** The passages that say the opposite, by source index (shown when a claim is contradicted, D80). */
+  opposing?: { i: number; quote: string }[];
 }
 
 export interface ClaimContext {
@@ -478,7 +480,8 @@ export function checkClaim(text: string, quotes: Quote[], ctx: ClaimContext, { o
   const valid = found.filter((v) => !against.includes(v));
   const contradicted = [...new Set(against.map((v) => v.i))].sort((a, b) => a - b);
   const cited = [...new Set(valid.map((v) => v.i))].sort((a, b) => a - b);
-  const fail = (reason: DropReason, missing: string[] = []): ClaimCheck => ({ ok: false, reason, missing, cited, quotes: valid, weak: false, contradicted });
+  const opposing = against.map((v) => ({ i: v.i, quote: v.quote }));
+  const fail = (reason: DropReason, missing: string[] = []): ClaimCheck => ({ ok: false, reason, missing, cited, quotes: valid, weak: false, contradicted, opposing });
   if (!cited.length) return fail(contradicted.length ? 'contradicted' : 'no-evidence');
 
   const citedHits = cited.map((i) => ctx.hits[i]!);
@@ -500,7 +503,7 @@ export function checkClaim(text: string, quotes: Quote[], ctx: ClaimContext, { o
   const overlap = claimTerms.size ? [...claimTerms].filter(carried).length / claimTerms.size : 1;
   const quotedDigits = digitSet(quoted);
   const numbersOutside = (withoutDates(text).match(/\d+/g) ?? []).some((n) => !quotedDigits.has(n) && !quotedDigits.has(String(Number(n))));
-  return { ok: true, missing: [], cited, quotes: valid, weak: overlap < WEAK_OVERLAP || numbersOutside || contradicted.length > 0, contradicted };
+  return { ok: true, missing: [], cited, quotes: valid, weak: overlap < WEAK_OVERLAP || numbersOutside || contradicted.length > 0, contradicted, opposing };
 }
 
 /** The sentence with its written dates taken out (dates are judged by dateEstablished, not as numbers). */

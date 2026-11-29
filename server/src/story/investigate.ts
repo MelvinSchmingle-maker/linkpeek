@@ -29,13 +29,14 @@
  * before the first search, "analysing" while Claude reads the results, and
  * "writing" while the rules check its reply.
  */
+import { decorate } from './modes.js';
 import { aiCostUsd, type StoryModel } from './analyse.js';
-import type { SourceKind, StoryErrorCode, StoryReport, StoryRequest } from './contract.js';
+import type { SourceKind, StageTimings, StoryErrorCode, StoryReport, StoryRequest } from './contract.js';
 import { GOOD_SCORE, linkProfile, MIN_CANDIDATE_SCORE, scoreHits, type LinkProfile, type Scored } from './match.js';
 import { storyUserMessage } from './prompt.js';
 import { DEPTH_RANK, depthOf, type SearchFailure, type SearchHit, type SearchOptions, type SearchProvider } from './providers/types.js';
 import { buildQueries, type QueryPlan, type QueryPurpose, type SearchQuery } from './queries.js';
-import { cleanHits } from './hygiene.js';
+import { cleanHits, cleanOwnText } from './hygiene.js';
 import { finalise, noMatch, noResults, reportFailed, type Stats } from './report.js';
 import { canonicalKey, groupReports, hostOf, isRedirectWrapper, publisherName, sourceKind, wellSupported } from './sources.js';
 import { daysBetween } from './text.js';
@@ -63,6 +64,8 @@ export interface InvestigateDeps {
   /** Most searches one Story Search may make (1 to 5). */
   maxSearches?: number;
   now?: () => Date;
+  /** Milliseconds, for the stage timings (D80). Defaults to performance.now(). */
+  clock?: () => number;
 }
 
 /** Why the results so far aren't enough. */
@@ -102,7 +105,7 @@ export interface Metrics {
   injectionRemoved?: number;
 }
 
-export type Investigation = { ok: true; report: StoryReport; metrics: Metrics } | { ok: false; code: StoryErrorCode; metrics: Metrics };
+export type Investigation = { ok: true; report: StoryReport; metrics: Metrics; timings: StageTimings } | { ok: false; code: StoryErrorCode; metrics: Metrics; timings: StageTimings };
 
 /**
  * Are the results so far enough to stop searching? Only results that look
@@ -143,8 +146,34 @@ export function nextQuery(plan: QueryPlan, shortfall: Shortfall, used: Set<Query
   return undefined;
 }
 
-export async function investigate(req: StoryRequest, deps: InvestigateDeps, onStage: (s: Stage) => void = () => undefined): Promise<Investigation> {
+export async function investigate(original: StoryRequest, deps: InvestigateDeps, onStage: (s: Stage) => void = () => undefined): Promise<Investigation> {
+  // The reader's own article or post is cleaned like any search result first (D80).
+  const { req, injection: ownInjection } = cleanOwn(original);
+  const clock = deps.clock ?? (() => performance.now());
+  const started = clock();
   const now = deps.now?.() ?? new Date();
+  const today = now.toISOString().slice(0, 10);
+  // Stage timings (D80), measured here. Searches run one after another, each bringing its results' text with it.
+  const t = { identified: started, searchMs: 0, searches: 0, aiStart: 0, aiMs: 0, verifyMs: 0 };
+  const timings = (): StageTimings => {
+    const end = clock();
+    const before = t.aiStart || end - t.verifyMs;
+    return {
+      identifyMs: Math.round(t.identified - started),
+      searchMs: Math.round(t.searchMs),
+      searches: t.searches,
+      evidenceMs: Math.max(0, Math.round(before - t.identified - t.searchMs)),
+      aiMs: Math.round(t.aiMs),
+      verifyMs: Math.round(t.verifyMs),
+      totalMs: Math.round(end - started),
+    };
+  };
+  const done = (report: StoryReport, metrics: Metrics): Investigation => {
+    const v = clock();
+    const decorated = decorate(report, req, today);
+    t.verifyMs += clock() - v;
+    return { ok: true, report: decorated, metrics, timings: timings() };
+  };
   const plan = buildQueries(req, { exactPhrases: deps.provider.exactPhrases ?? true });
   const metrics: Metrics = {
     provider: deps.provider.name,
@@ -159,6 +188,7 @@ export async function investigate(req: StoryRequest, deps: InvestigateDeps, onSt
   };
   const searchedFor = plan.main;
   const profile = linkProfile(req);
+  t.identified = clock();
   const since = req.date ? lookback(req.date) : undefined;
   const until = req.date ? lookahead(req.date, now) : undefined;
   const maxSearches = Math.max(1, Math.min(5, Math.floor(deps.maxSearches ?? DEFAULT_MAX_SEARCHES)));
@@ -171,7 +201,10 @@ export async function investigate(req: StoryRequest, deps: InvestigateDeps, onSt
   const runOne = async (q: SearchQuery, opts: Omit<SearchOptions, 'language'>, label: string): Promise<SearchFailure | undefined> => {
     metrics.queries++;
     metrics.searchPath.push(label);
+    const s0 = clock();
     const o = await deps.provider.search(q, { ...opts, ...(req.language ? { language: req.language } : {}) });
+    t.searchMs += clock() - s0;
+    t.searches++;
     if (!o.ok) {
       if (o.tag) metrics.searchErrors.push(o.tag);
       return o.code;
@@ -192,12 +225,12 @@ export async function investigate(req: StoryRequest, deps: InvestigateDeps, onSt
     return undefined;
   };
 
-  if (!plan.first) return { ok: true, report: noResults(searchedFor, now), metrics };
+  if (!plan.first) return done(noResults(searchedFor, now), metrics);
   const window = { ...(since ? { since } : {}), ...(until ? { until } : {}) };
   const firstFailure = await runOne(plan.first, { limit: FIRST_RESULTS, ...window }, plan.first.purpose);
-  if (firstFailure) return { ok: false, code: failureCode([firstFailure]), metrics };
+  if (firstFailure) return { ok: false, code: failureCode([firstFailure]), metrics, timings: timings() };
 
-  const day = now.toISOString().slice(0, 10);
+  const day = today;
   let scored = scoreHits(profile, [...merged.values()], day);
   const used = new Set<QueryPurpose>([plan.first.purpose]);
   while (metrics.queries < maxSearches) {
@@ -215,16 +248,16 @@ export async function investigate(req: StoryRequest, deps: InvestigateDeps, onSt
     scored = scoreHits(profile, [...merged.values()], day);
   }
   if (withdrawn) metrics.withdrawn = withdrawn;
-  if (injection) metrics.injectionRemoved = injection;
+  if (injection + ownInjection) metrics.injectionRemoved = injection + ownInjection;
   scored = scored.slice(0, MAX_RESULTS);
   metrics.results = scored.length;
-  if (!scored.length) return { ok: true, report: noResults(searchedFor, now), metrics };
+  if (!scored.length) return done(noResults(searchedFor, now), metrics);
 
   const candidates = pickCandidates(scored);
   metrics.candidates = candidates.length;
   const setAside = scored.length - candidates.length;
   const olderSetAside = scored.some((s) => !candidates.includes(s) && s.dateMismatch && s.score >= MIN_CANDIDATE_SCORE);
-  if (!candidates.length) return { ok: true, report: noMatch(setAside, olderSetAside, searchedFor, now), metrics };
+  if (!candidates.length) return done(noMatch(setAside, olderSetAside, searchedFor, now), metrics);
 
   onStage({ stage: 'analysing', found: candidates.length });
   const hits = candidates.map((c) => c.hit);
@@ -235,12 +268,16 @@ export async function investigate(req: StoryRequest, deps: InvestigateDeps, onSt
   const depths = hits.map(depthOf);
 
   // The AI call is the long part: it decides which results are the story, then writes. The checks after it are quick.
-  const ai = await deps.model.analyse(storyUserMessage(req, candidates, grouping, now.toISOString().slice(0, 10), kinds, publishers));
+  const message = storyUserMessage(req, candidates, grouping, today, kinds, publishers);
+  t.aiStart = clock();
+  // A link's call is made exactly as before D80 (the saved replies the evaluation replays depend on it).
+  const ai = await (req.mode && req.mode !== 'link' ? deps.model.analyse(message, { mode: req.mode }) : deps.model.analyse(message));
+  t.aiMs = clock() - t.aiStart;
   // The model that actually answered (the API reports it), else the one configured.
   metrics.model = ai.ok ? ai.model : deps.model.name;
   if (!ai.ok) {
     metrics.aiFailure = ai.code;
-    return { ok: true, report: reportFailed(req, candidates, grouping, kinds, publishers, setAside, searchedFor, now, GOOD_SCORE), metrics };
+    return done(reportFailed(req, candidates, grouping, kinds, publishers, setAside, searchedFor, now, GOOD_SCORE), metrics);
   }
   onStage({ stage: 'writing' });
   metrics.aiUsd = aiCostUsd(ai.model, ai.usage);
@@ -249,12 +286,14 @@ export async function investigate(req: StoryRequest, deps: InvestigateDeps, onSt
   metrics.cacheReadTokens = ai.usage.cacheReadTokens;
   metrics.cacheWriteTokens = ai.usage.cacheWriteTokens;
   const stats: Stats = { ungrounded: 0, unverified: 0, weak: 0, contradicted: 0 };
+  const v0 = clock();
   const report = finalise({ req, profile, candidates, grouping, kinds, publishers, ai: ai.report, setAsideEarly: setAside, olderSetAside, depths, withdrawn, searchedFor, now, stats });
   metrics.ungroundedDropped = stats.ungrounded;
   metrics.unverifiedDropped = stats.unverified;
   metrics.weakClaims = stats.weak;
   metrics.contradictedClaims = stats.contradicted;
-  return { ok: true, report, metrics };
+  t.verifyMs = clock() - v0;
+  return done(report, metrics);
 }
 
 /**
@@ -292,4 +331,17 @@ function lookback(date: string): string {
   const day = /^\d{4}-\d{2}$/.test(date) ? `${date}-01` : date;
   const t = Date.parse(day);
   return Number.isNaN(t) ? day : new Date(t - LOOKBACK_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The request with its article or post cleaned of text addressed to an AI (hygiene.ts). */
+function cleanOwn(req: StoryRequest): { req: StoryRequest; injection: number } {
+  if (req.article) {
+    const c = cleanOwnText(req.article.text);
+    return { req: { ...req, article: { ...req.article, text: c.text } }, injection: c.injection };
+  }
+  if (req.post) {
+    const c = cleanOwnText(req.post.text);
+    return { req: { ...req, post: { ...req.post, text: c.text } }, injection: c.injection };
+  }
+  return { req, injection: 0 };
 }

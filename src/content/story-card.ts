@@ -6,7 +6,7 @@
  */
 import { MSG } from '../core/messages';
 import { icon } from './svg';
-import type { StoryView, ViewItem, ViewSection } from './story-view';
+import type { StoryView, ViewItem, ViewSection, ViewTimeline, ViewTiming } from './story-view';
 
 export interface StoryCardHandlers {
   onClose: () => void;
@@ -65,6 +65,12 @@ function itemNode(tag: 'p' | 'li', item: ViewItem): HTMLElement {
   if (item.label) node.append(el('strong', 'detail-label', `${item.label}: `));
   node.append(document.createTextNode(item.text));
   if (item.refs.length) node.append(' ', refs(item.refs));
+  // Its status, where it can be seen (D80): "One report", "Reports say otherwise".
+  if (item.tag) {
+    const tag = el('span', `tag story-claim-tag ${item.tag.tone}`, item.tag.text);
+    tag.setAttribute('data-tone', item.tag.tone);
+    node.append(' ', tag);
+  }
   // A weak claim says so where it can be seen, not only inside its evidence.
   if (item.weak) node.append(' ', el('span', 'tag story-weak-tag', MSG.story.weakTag));
   if (item.evidence?.length) node.append(evidenceNode(item.evidence, item.weak));
@@ -94,14 +100,63 @@ function sectionNode(s: ViewSection): HTMLElement {
   section.setAttribute('aria-labelledby', id);
   section.append(heading);
   if (s.note) section.append(el('p', 'story-section-note', s.note));
-  if (s.kind === 'paragraph') {
+  if (!s.items.length && s.empty) section.append(el('p', 'story-empty', s.empty));
+  else if (s.kind === 'paragraph') {
     for (const item of s.items) section.append(itemNode('p', item));
   } else {
     const list = el('ul', s.kind === 'details' ? 'story-details' : 'story-list');
     for (const item of s.items) list.append(itemNode('li', item));
     section.append(list);
   }
+  if (s.more) {
+    section.append(el('p', 'story-more-lead', s.more.lead));
+    for (const item of s.more.items) section.append(itemNode('p', item));
+  }
   return section;
+}
+
+/** When it was published and happened, and what doesn't fit (D80). */
+function timelineNode(t: ViewTimeline): HTMLElement {
+  const section = el('section', 'story-section story-timeline');
+  const heading = el('h3', 'story-heading', MSG.story.timeline);
+  heading.id = 'lp-story-timeline';
+  section.setAttribute('aria-labelledby', heading.id);
+  section.append(heading);
+  const dl = el('dl', 'story-timeline-rows');
+  for (const r of t.rows) {
+    const dd = el('dd', '', r.value);
+    if (r.refs?.length) dd.append(' ', refs(r.refs));
+    if (r.from) dd.append(el('span', 'story-from', ` (${r.from})`));
+    dl.append(el('dt', '', r.label), dd);
+  }
+  section.append(dl);
+  for (const f of t.flags) {
+    const flag = el('p', 'story-timeline-flag', f);
+    flag.setAttribute('role', 'note');
+    section.append(flag);
+  }
+  return section;
+}
+
+/** How long it took, and each stage, under "Technical details" (D80). */
+function timingNode(t: ViewTiming, extra: HTMLElement[]): HTMLElement {
+  const wrap = el('div', 'story-timing');
+  wrap.append(el('p', 'story-took', t.total));
+  const details = el('details', 'story-tech');
+  details.append(el('summary', 'story-tech-toggle', MSG.story.timing.details));
+  if (t.rows.length) {
+    const table = el('table', 'story-tech-table');
+    for (const r of t.rows) {
+      const tr = el('tr');
+      tr.append(el('th', '', r.label), el('td', '', r.value));
+      table.append(tr);
+    }
+    details.append(table);
+  }
+  for (const n of t.notes) details.append(el('p', 'story-tech-note', n));
+  for (const x of extra) details.append(x);
+  wrap.append(details);
+  return wrap;
 }
 
 export function renderStoryCard(view: StoryView, href: string, handlers: StoryCardHandlers): HTMLElement {
@@ -111,7 +166,13 @@ export function renderStoryCard(view: StoryView, href: string, handlers: StoryCa
   card.tabIndex = -1;
 
   const top = el('div', 'top');
-  top.append(el('span', 'story-title', view.title));
+  top.append(el('span', 'story-brand', view.brand));
+  // Which summary this is, in the header, so it's never missed (D80).
+  if (view.summaryType) {
+    const type = el('span', `story-type ${view.summaryType.kind}`, view.summaryType.label);
+    type.setAttribute('data-kind', view.summaryType.kind);
+    top.append(type);
+  } else top.append(el('span', 'story-title', view.title));
   for (const t of view.tags) {
     const tag = el('span', `tag story-tag ${t.tone}`, t.text);
     tag.setAttribute('data-tone', t.tone);
@@ -131,6 +192,7 @@ export function renderStoryCard(view: StoryView, href: string, handlers: StoryCa
   const body = el('div', 'body story-body');
   body.setAttribute('aria-live', 'polite');
   body.setAttribute('aria-busy', String(view.busy));
+  if (view.summaryType) body.append(el('p', 'story-basis', view.summaryType.basis));
 
   if (view.subject) {
     const subject = el('p', 'story-subject');
@@ -178,12 +240,12 @@ export function renderStoryCard(view: StoryView, href: string, handlers: StoryCa
     body.append(caution);
   }
   for (const s of view.sections) body.append(sectionNode(s));
-  if (view.headline) body.append(headlineNode(view.headline));
   if (view.notes.length) {
     const notes = el('ul', 'story-notes');
     for (const n of view.notes) notes.append(el('li', '', n));
     body.append(notes);
   }
+  if (view.headline) body.append(headlineNode(view.headline));
 
   if (view.sources.length) {
     const section = el('section', 'story-section sources');
@@ -210,6 +272,13 @@ export function renderStoryCard(view: StoryView, href: string, handlers: StoryCa
       }
       li.append(el('span', 'story-source-meta', s.meta));
       for (const t of s.tags) li.append(el('span', 'tag story-source-tag', t));
+      // What this report establishes (D80).
+      for (const e of s.establishes) {
+        const p = el('span', 'story-source-establishes');
+        if (e.label) p.append(el('span', 'story-establishes-label', `${e.label} `));
+        p.append(document.createTextNode(e.text));
+        li.append(p);
+      }
       list.append(li);
     }
     section.append(heading);
@@ -222,12 +291,18 @@ export function renderStoryCard(view: StoryView, href: string, handlers: StoryCa
     body.append(section);
   }
 
+  if (view.timeline) body.append(timelineNode(view.timeline));
+
+  const searched: HTMLElement[] = [];
   if (view.searchedFor) {
     const p = el('p', 'story-searched');
     p.append(el('span', 'story-searched-label', `${MSG.story.searchedFor} `), document.createTextNode(`“${view.searchedFor}”`));
-    body.append(p);
+    searched.push(p);
   }
-  if (view.setAside) body.append(el('p', 'story-set-aside', view.setAside));
+  if (view.setAside) searched.push(el('p', 'story-set-aside', view.setAside));
+  // With timings, what was searched for goes with them under "Technical details"; without, where it always was.
+  if (view.timing) body.append(timingNode(view.timing, searched));
+  else body.append(...searched);
   if (view.retry) body.append(button('action story-retry', view.retry, handlers.onRetry));
   if (view.footnote) body.append(el('p', 'story-footnote', view.footnote));
   card.append(body);

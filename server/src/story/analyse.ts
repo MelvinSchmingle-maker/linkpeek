@@ -19,9 +19,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { MessagesClient } from '../anthropic.js';
 import { supportsFallback } from '../anthropic.js';
 import type { Usage } from '../contract.js';
-import type { DetailLabel, HeadlineVerdict, InvestigationConfidence, MatchStatus } from './contract.js';
+import type { DetailLabel, HeadlineVerdict, InvestigationConfidence, MatchStatus, StoryMode } from './contract.js';
 import type { Quote } from './evidence.js';
-import { STORY_SCHEMA, STORY_SYSTEM_PROMPT } from './prompt.js';
+import { storySchema, storySystemPrompt } from './prompt.js';
 
 export const DEFAULT_STORY_MODEL = 'claude-haiku-5-5';
 /** Room for thinking plus the JSON with its quoted evidence (D69: quotes made replies longer). */
@@ -47,6 +47,9 @@ export interface AiReport {
   developing: boolean;
   confidence: InvestigationConfidence;
   headline: { verdict: HeadlineVerdict; reason: string; evidence: Quote[] };
+  /** Page and selection modes only (D80). */
+  gist?: string;
+  article_claims?: { text: string; article_quote: string; evidence: Quote[] }[];
 }
 
 export type AnalysisResult =
@@ -55,18 +58,19 @@ export type AnalysisResult =
 
 export interface StoryModel {
   readonly name: string;
-  analyse(userMessage: string): Promise<AnalysisResult>;
+  /** `mode`: what the reader asked about (D80); a link when absent. */
+  analyse(userMessage: string, opts?: { mode?: StoryMode }): Promise<AnalysisResult>;
 }
 
 type Effort = 'low' | 'medium' | 'high';
 
-export function buildStoryParams(userMessage: string, model: string, effort: Effort): Anthropic.Beta.Messages.MessageCreateParamsNonStreaming {
+export function buildStoryParams(userMessage: string, model: string, effort: Effort, mode: StoryMode = 'link'): Anthropic.Beta.Messages.MessageCreateParamsNonStreaming {
   return {
     model,
     max_tokens: MAX_TOKENS,
-    system: [{ type: 'text', text: STORY_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: storySystemPrompt(mode), cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: userMessage }],
-    output_config: { effort, format: { type: 'json_schema', schema: STORY_SCHEMA as unknown as Record<string, unknown> } },
+    output_config: { effort, format: { type: 'json_schema', schema: storySchema(mode) } },
     ...(supportsFallback(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
   };
 }
@@ -84,12 +88,12 @@ export class AnthropicStoryModel implements StoryModel {
     this.name = model;
   }
 
-  async analyse(userMessage: string): Promise<AnalysisResult> {
+  async analyse(userMessage: string, opts: { mode?: StoryMode } = {}): Promise<AnalysisResult> {
     if (!this.client && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) return { ok: false, code: 'misconfigured' };
     let res: Anthropic.Beta.Messages.BetaMessage;
     try {
       this.client ??= new Anthropic({ timeout: TIMEOUT_MS, maxRetries: 0 });
-      res = await this.client.beta.messages.create(buildStoryParams(userMessage, this.model, this.effort));
+      res = await this.client.beta.messages.create(buildStoryParams(userMessage, this.model, this.effort, opts.mode));
     } catch (e) {
       if (e instanceof Anthropic.APIConnectionTimeoutError) return { ok: false, code: 'timeout' };
       if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError) {
@@ -144,6 +148,9 @@ export function parseAiReport(text: string): AiReport | undefined {
   if (typeof o.conflicting !== 'boolean' || typeof o.developing !== 'boolean' || !CONFIDENCES.has(o.confidence as string)) return undefined;
   const h = o.headline as { verdict?: unknown; reason?: unknown; evidence?: unknown } | undefined;
   if (!h || typeof h !== 'object' || !VERDICTS.has(h.verdict as string) || typeof h.reason !== 'string' || !quotes(h.evidence)) return undefined;
+  // Page and selection modes (D80): optional, and checked like the rest when present.
+  if (o.gist !== undefined && typeof o.gist !== 'string') return undefined;
+  if (o.article_claims !== undefined && !(claims(o.article_claims) && (o.article_claims as { article_quote?: unknown }[]).every((c) => typeof c.article_quote === 'string'))) return undefined;
   return o as unknown as AiReport;
 }
 

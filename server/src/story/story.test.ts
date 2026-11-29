@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemoryLimiter, VercelFirewallLimiter } from '../ratelimit.js';
 import { AnthropicStoryModel, buildStoryParams, parseAiReport, type AiReport, type AnalysisResult, type StoryModel } from './analyse.js';
 import { MemoryReportCache, SHORT_TTL_MS, LONG_TTL_MS, ttlFor } from './cache.js';
-import { parseStoryRequest, type StoryEvent, type StoryReport, type StoryRequest } from './contract.js';
+import { MAX_STORY_BODY_BYTES, parseStoryRequest, type StoryEvent, type StoryReport, type StoryRequest } from './contract.js';
 import { handleStory, type StoryDeps } from './handler.js';
 import { assess, investigate } from './investigate.js';
 import { BraveProvider, BRAVE_NEWS_URL } from './providers/brave.js';
@@ -867,7 +867,7 @@ describe('POST /api/story', () => {
     const off = await handleStory(post(req()), deps({ enabled: false }));
     expect(off.status).toBe(503);
     expect(await off.json()).toEqual({ error: 'disabled' });
-    expect((await handleStory(post('x'.repeat(20_000)), deps())).status).toBe(413);
+    expect((await handleStory(post('x'.repeat(MAX_STORY_BODY_BYTES + 1)), deps())).status).toBe(413);
   });
 
   it('logs counts and cost, never the link or what was searched', async () => {
@@ -1609,6 +1609,21 @@ describe('headline numbers are checked report by report, in context (D79)', () =
     expect(judge('Pope Francis dies aged 88', [both])).toMatchObject({ verdict: 'accurate' });
     // "88-year-old" and "at the age of 88" are the same number in the same context.
     expect(judge('Pope Francis dies aged 88', [report('The 88-year-old Pope Francis died at his residence, the Vatican said.', 'https://www.reuters.com/world/pope-2')])?.verdict).toBe('accurate');
+  });
+
+  it('the count is read from its own clause: "Seven injured" against "Three people were injured"', () => {
+    const fire = report('A fire destroyed a warehouse at the Port Elsworth docks overnight, the fire service said. Three people were injured and taken to hospital.', 'https://www.bbc.co.uk/news/fire-1');
+    expect(judge('Seven injured as fire destroys Port Elsworth warehouse', [fire])).toMatchObject({ verdict: 'partly-accurate', reason: figureReason({ headline: '7', theirs: '3' }), basis: { kind: 'contradicted', terms: ['7'] } });
+    expect(judge('Three injured as fire destroys Port Elsworth warehouse', [fire])?.verdict).toBe('accurate');
+  });
+
+  it('a day of the month or a year is a date, never a count to compare', () => {
+    const dated = report('Pope Francis died on 21 April aged 88, the Vatican said.', 'https://www.reuters.com/world/pope-3');
+    expect(judge('Pope Francis dies at 88', [dated])?.verdict).toBe('accurate');
+    // "Dies at 98" is an age too: the reports' 88 contradicts it.
+    expect(judge('Pope Francis dies at 98', [dated])).toMatchObject({ verdict: 'partly-accurate', basis: { kind: 'contradicted', terms: ['98'] } });
+    const elected = report('Pope Francis died on Monday aged 88. He was elected in 2013.', 'https://www.reuters.com/world/pope-4');
+    expect(judge('Pope Francis dies aged 88', [elected])?.verdict).toBe('accurate');
   });
 
   it("the AI's own verdict keeps the passage with the different number in view", () => {
