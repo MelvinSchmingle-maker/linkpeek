@@ -47,6 +47,15 @@ demo.addEventListener('change', () => void updateSettings({ showDemoResults: dem
 // Summaries: who writes them (src/core/summary). The choice is saved at once.
 const engineInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="engine"]')];
 const onDeviceStatus = $<HTMLElement>('#ondevice-status');
+// Defined before anything uses it: the status check below can finish while this module is still
+// awaiting its first render, and a const not yet defined then would leave the status blank.
+const ON_DEVICE_STATUS: Record<Availability, string> = {
+  unavailable: "This computer can't run Chrome's on-device AI. LinkPeek will pick a sentence from the article instead.",
+  downloadable: "Chrome needs to download its AI model first. Until then, LinkPeek picks a sentence from the article.",
+  downloading: "Chrome is downloading its AI model. Until it's done, LinkPeek picks a sentence from the article.",
+  available: 'Ready. Summaries are written on this computer.',
+};
+
 const onDeviceDownload = $<HTMLButtonElement>('#ondevice-download');
 const remoteInput = engineInputs.find((i) => i.value === 'remote')!;
 let engine = (await getSettings()).summaryEngine;
@@ -84,7 +93,8 @@ async function showOnDeviceStatus(): Promise<void> {
   } catch {
     // Treated as unavailable.
   }
-  onDeviceStatus.textContent = ON_DEVICE_STATUS[state];
+  // A state this version of LinkPeek doesn't know (a newer Chrome) is treated as unavailable.
+  onDeviceStatus.textContent = ON_DEVICE_STATUS[state] ?? ON_DEVICE_STATUS.unavailable;
   onDeviceDownload.hidden = state !== 'downloadable' || !onDeviceChosen();
 }
 
@@ -202,13 +212,6 @@ chrome.permissions.onAdded.addListener(() => void render());
 chrome.permissions.onRemoved.addListener(() => void render());
 onSettingsChanged(() => void render());
 await render();
-
-const ON_DEVICE_STATUS: Record<Availability, string> = {
-  unavailable: "This computer can't run Chrome's on-device AI. LinkPeek will pick a sentence from the article instead.",
-  downloadable: "Chrome needs to download its AI model first. Until then, LinkPeek picks a sentence from the article.",
-  downloading: "Chrome is downloading its AI model. Until it's done, LinkPeek picks a sentence from the article.",
-  available: 'Ready. Summaries are written on this computer.',
-};
 
 // Headline checks: the same three outcomes the card explains (src/core/messages.ts).
 $('#headline-intro').textContent = MSG.definitionsIntro;

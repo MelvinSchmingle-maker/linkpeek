@@ -23,8 +23,8 @@ import { storyUserMessage } from './prompt.js';
 import { linkProfile, scoreHits } from './match.js';
 import { checkClaim, contradicts, datesDerived, datesWritten, quoteFound, unsupportedEvents, unsupportedSpecifics, type Quote } from './evidence.js';
 import { cleanHits } from './hygiene.js';
-import { assessHeadline, RULE_REASON } from './headline.js';
-import { names } from './text.js';
+import { assessHeadline, figureReason, RULE_REASON } from './headline.js';
+import { isoDay, names } from './text.js';
 
 const { checkRateLimit } = vi.hoisted(() => ({ checkRateLimit: vi.fn() }));
 vi.mock('@vercel/firewall', () => ({ checkRateLimit }));
@@ -1569,5 +1569,65 @@ describe('headline verdicts need an identified basis (D76)', () => {
     // Only headlines: nothing to judge against, and a headline is never evidence for a headline.
     const titleOnly = [hit({ url: 'https://www.bbc.co.uk/news/t', title: 'Fire destroys Port Elsworth warehouse', published: '2026-11-24' })];
     expect(judge('Fire destroys Port Elsworth warehouse', titleOnly, 'accurate', 'Fire destroys Port Elsworth warehouse')).toMatchObject({ verdict: 'unverified', reason: RULE_REASON.noEvidence });
+  });
+});
+
+describe('headline numbers are checked report by report, in context (D79)', () => {
+  const report = (text: string, url: string) => hit({ url, title: 'A report', published: '2025-04-21', passages: [text] });
+  const judge = (headline: string, sources: SearchHit[], verdict: 'accurate' | 'partly-accurate' | 'misleading' = 'accurate') =>
+    assessHeadline({
+      headline,
+      ai: { verdict, reason: 'The reports say so.', evidence: [{ source: 1, quote: sources[0]!.passages[0]!.split(' ').slice(0, 6).join(' ') }] },
+      vague: false,
+      hits: sources,
+      eligible: sources.map((_, i) => i),
+      number: new Map(sources.map((_, i) => [i + 1, i + 1])),
+      extras: sources.map(() => []),
+      clean: (s) => s,
+    });
+  const bbc = report('Pope Francis died on Monday aged 88, the Vatican said.', 'https://www.bbc.co.uk/news/pope-1');
+
+  it('the number alone elsewhere ("98 cardinals") backs nothing: a wrong age is never accurate', () => {
+    const r = judge('Pope Francis dies aged 98', [report('Pope Francis died on Monday aged 88. 98 cardinals were in Rome for the funeral.', 'https://www.bbc.co.uk/news/pope-2')]);
+    expect(r?.verdict).not.toBe('accurate');
+    // The main event is established and the reports give a different age: partly accurate, the passage shown first.
+    expect(r).toMatchObject({ verdict: 'partly-accurate', reason: figureReason({ headline: '98', theirs: '88' }), basis: { kind: 'contradicted', terms: ['98'] } });
+    expect(r!.evidence[0]!.quote).toContain('aged 88');
+  });
+
+  it('a wrong number repeated by other reports is disputed, never accurate, however many repeat it', () => {
+    const copies = ['https://www.theguardian.com/world/pope', 'https://www.independent.co.uk/news/pope', 'https://www.thetimes.com/world/pope'].map((u) => report('Pope Francis has died aged 98, according to reports.', u));
+    for (const sources of [[bbc, copies[0]!], [copies[0]!, bbc], [bbc, ...copies]]) {
+      const r = judge('Pope Francis dies aged 98', sources);
+      expect(r).toMatchObject({ verdict: 'unverified', reason: RULE_REASON.disputed, basis: { kind: 'disputed', terms: ['98'] } });
+    }
+  });
+
+  it('a true headline stays accurate, and two different ages for different things in one report are no dispute', () => {
+    expect(judge('Pope Francis dies aged 88', [bbc])).toMatchObject({ verdict: 'accurate', basis: { kind: 'supported' } });
+    const both = report('Pope Francis died on Monday aged 88. He was elected pope in 2013 aged 76.', 'https://www.reuters.com/world/pope-1');
+    expect(judge('Pope Francis dies aged 88', [both])).toMatchObject({ verdict: 'accurate' });
+    // "88-year-old" and "at the age of 88" are the same number in the same context.
+    expect(judge('Pope Francis dies aged 88', [report('The 88-year-old Pope Francis died at his residence, the Vatican said.', 'https://www.reuters.com/world/pope-2')])?.verdict).toBe('accurate');
+  });
+
+  it("the AI's own verdict keeps the passage with the different number in view", () => {
+    const r = judge('Pope Francis dies aged 98', [bbc], 'misleading');
+    expect(r).toMatchObject({ verdict: 'misleading', basis: { kind: 'contradicted', terms: ['98'] } });
+    expect(r!.evidence.some((q) => q.quote.includes('aged 88'))).toBe(true);
+  });
+});
+
+describe('publication dates keep the day the publisher wrote (D79)', () => {
+  it('a date with a time zone is the calendar day written, not the UTC day', () => {
+    expect(isoDay('Mon, 21 Apr 2025 23:30:00 -0500')).toBe('2025-04-21');
+    expect(isoDay('2025-04-21T23:30:00-05:00')).toBe('2025-04-21');
+    expect(isoDay('April 21, 2025')).toBe('2025-04-21');
+    expect(isoDay('21st April 2025')).toBe('2025-04-21');
+    expect(isoDay('Mon, 21 Apr 2025 03:30:00 GMT')).toBe('2025-04-21');
+    expect(isoDay('2025-04-21T23:30:00Z')).toBe('2025-04-21');
+    // Not a real date: not a date at all.
+    expect(isoDay('31 Feb 2025')).not.toBe('2025-02-31');
+    expect(isoDay('soon')).toBeUndefined();
   });
 });

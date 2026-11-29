@@ -74,7 +74,12 @@ export const RULE_REASON = {
   excerptsOnly: 'The search extracts are too short to check every detail of the headline: it may be further down the articles.',
   disputed: 'The reports disagree about what the headline says.',
   mainNotShown: "The reports found don't establish the headline's main claim.",
+  differs: 'Some of the reports say something different from the headline.',
+  alleged: 'The reports only allege what the headline states as fact.',
 };
+
+/** The reason given when the rules find a report giving a different number (D79). */
+export const figureReason = (f: { headline: string; theirs: string }) => `The reports give a different number: ${f.theirs}, not ${f.headline}.`;
 
 /** Outcomes reported instead of a headline's event: positive evidence that the event didn't happen as stated. */
 const INSTEAD: Record<string, RegExp> = {
@@ -96,18 +101,46 @@ const NUMBER_WORDS: Record<string, string> = {
 };
 const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}])(\\d[\\d,.]*\\d|\\d|${Object.keys(NUMBER_WORDS).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
 
-/** Each number in a text with the words just before and after it ("aged 41", "seven injured"), as digits. */
-function numbersWithContext(text: string): { n: string; near: string[] }[] {
-  const out: { n: string; near: string[] }[] = [];
+/** A number in a text, as digits, with the words around it. */
+interface NumberInText {
+  n: string;
+  /** The meaningful word just before and just after it ("aged 41", "seven injured"). */
+  next: string[];
+  /** Up to three meaningful words either side, within its sentence. */
+  around: string[];
+  /** The sentence it's in. */
+  sentence: string;
+}
+
+const SENTENCE_END = /[.!?¶;](?:\s|$)/;
+const notNumber = (t: string) => !/^\d/.test(t);
+
+/** Each number in a text with the words around it (D79). */
+function numbersWithContext(text: string): NumberInText[] {
+  const out: NumberInText[] = [];
   for (const m of text.matchAll(NUMBER)) {
     const raw = m[1]!.toLowerCase();
     const n = NUMBER_WORDS[raw] ?? raw.replace(/[,.](?=\d{3}\b)/g, '');
-    const before = words(text.slice(Math.max(0, m.index! - 30), m.index!)).slice(-1);
-    const after = words(text.slice(m.index! + m[0].length, m.index! + m[0].length + 30)).slice(0, 1);
-    out.push({ n, near: [...before, ...after].flatMap((w) => terms(w)) });
+    const start = m.index!;
+    const end = start + m[0].length;
+    const next = [...words(text.slice(Math.max(0, start - 30), start)).slice(-1), ...words(text.slice(end, end + 30)).slice(0, 1)]
+      .flatMap((w) => terms(w))
+      .filter(notNumber)
+      .map((w) => (w === 'aged' ? 'age' : w));
+    // "88-year-old", "88 years old", "at the age of 88": the same as "aged 88".
+    if (/^\s*-?\s*years?[- ]old\b/i.test(text.slice(end, end + 12)) || /\bage(?:d| of)?\s*$/i.test(text.slice(Math.max(0, start - 12), start))) next.push('age');
+    // The sentence: back to the last sentence end before the number, on to the first after it.
+    const before = text.slice(Math.max(0, start - 300), start);
+    const last = [...before.matchAll(new RegExp(SENTENCE_END, 'g'))].at(-1);
+    const head = before.slice(last ? last.index! + last[0].length : 0);
+    const tail = text.slice(end, end + 300).split(SENTENCE_END)[0] ?? '';
+    const around = [...terms(head).filter(notNumber).slice(-3), ...terms(tail).filter(notNumber).slice(0, 3)];
+    out.push({ n, next, around: [...new Set([...next, ...around])], sentence: `${head}${m[0]}${tail}`.trim().replace(/^[#>*\s]+/, '') });
   }
   return out;
 }
+
+const shareWord = (a: string[], b: string[]) => a.some((w) => b.includes(w));
 
 export interface HeadlineFindings {
   /** Shown wrong by the reports themselves: a denial, a different outcome, a different number. */
@@ -122,6 +155,8 @@ export interface HeadlineFindings {
   missingDetails: string[];
   /** The headline's main event, or with no event word most of its words, is in the reports. */
   mainSupported: boolean;
+  /** Numbers the reports give differently (D79): the headline's, theirs, and where (index into the texts, and the sentence). */
+  figures: { headline: string; theirs: string; text: number; sentence: string }[];
 }
 
 /**
@@ -129,7 +164,7 @@ export interface HeadlineFindings {
  * they contradict, only allege or dispute, and what's simply missing.
  */
 export function findings(headline: string, texts: string[], bodies: SearchHit[], extras: string[]): HeadlineFindings {
-  const f: HeadlineFindings = { contradicted: [], alleged: [], disputed: [], missingEvents: [], missingDetails: [], mainSupported: false };
+  const f: HeadlineFindings = { contradicted: [], alleged: [], disputed: [], missingEvents: [], missingDetails: [], mainSupported: false, figures: [] };
   const all = texts.join(' ¶ ');
   const asserted = eventsIn(headline).asserted;
   const unsupported = new Set(unsupportedEvents(headline, texts));
@@ -152,13 +187,29 @@ export function findings(headline: string, texts: string[], bodies: SearchHit[],
     else if (denied) f.disputed.push(w);
   }
 
-  // Numbers: one the reports give differently next to the same word is contradicted; one they don't have is missing.
-  const theirs = numbersWithContext(all);
-  const have = new Set(theirs.map((x) => x.n));
-  for (const { n, near } of numbersWithContext(headline)) {
-    if (have.has(n)) continue;
-    if (theirs.some((x) => x.n !== n && x.near.some((w) => near.includes(w)))) f.contradicted.push(n);
-    else f.missingDetails.push(n);
+  // Numbers (D79), report by report. The word next to the headline's number says what it counts ("aged 98",
+  // "seven injured"). A report that gives a number next to the same word states that count: it backs the
+  // headline if it's the same number, and contradicts it if it isn't. A report with no such number backs the
+  // headline only if it has the same number among the same words around it, never the number alone elsewhere
+  // ("98 cardinals" for "aged 98"). Some reports backing and others contradicting: the reports disagree, so it's
+  // disputed, never supported, however many repeat the headline's number.
+  const theirs = texts.map(numbersWithContext);
+  for (const { n, next, around } of numbersWithContext(headline)) {
+    const needed = Math.min(2, around.length);
+    const backs: boolean[] = [];
+    const differs: (NumberInText | undefined)[] = [];
+    for (const list of theirs) {
+      const slot = list.filter((x) => shareWord(x.next, next));
+      const same = slot.length ? slot.some((x) => x.n === n) : list.some((x) => x.n === n && needed > 0 && x.around.filter((w) => around.includes(w)).length >= needed);
+      backs.push(same);
+      differs.push(same ? undefined : slot.find((x) => x.n !== n));
+    }
+    const against = differs.findIndex(Boolean);
+    if (against >= 0 && backs.some(Boolean)) f.disputed.push(n);
+    else if (against >= 0) {
+      f.contradicted.push(n);
+      f.figures.push({ headline: n, theirs: differs[against]!.n, text: against, sentence: differs[against]!.sentence });
+    } else if (!backs.some(Boolean)) f.missingDetails.push(n);
   }
   // Names the reports don't have.
   for (const s of unsupportedSpecifics(headline, bodies, extras, [], { allowTitleCase: false })) if (!/^\d/.test(s) && !f.missingDetails.includes(s)) f.missingDetails.push(s);
@@ -185,7 +236,8 @@ export function assessHeadline(input: HeadlineInput): HeadlineCheck | undefined 
   const unverified = (reason: string, basis: HeadlineBasis = { kind: 'insufficient' }, evidence: HeadlineCheck['evidence'] = []) => verdict('unverified', reason, evidence, basis);
   if (input.vague || !input.eligible.length) return unverified(RULE_REASON.noEvidence);
 
-  const texts = input.eligible.map((i) => body(input.hits[i]!)).filter(Boolean);
+  const withText = input.eligible.filter((i) => body(input.hits[i]!));
+  const texts = withText.map((i) => body(input.hits[i]!));
   if (!texts.length) return unverified(RULE_REASON.noEvidence);
   const bodies = input.eligible.map((i) => ({ ...input.hits[i]!, title: '' }));
   const extras = input.eligible.flatMap((i) => input.extras[i] ?? []);
@@ -211,21 +263,34 @@ export function assessHeadline(input: HeadlineInput): HeadlineCheck | undefined 
   const disputed: HeadlineBasis | undefined = f.disputed.length ? { kind: 'disputed', terms: f.disputed } : undefined;
   const missing = [...f.missingEvents, ...f.missingDetails];
 
+  // A different number the rules found themselves (D79): the passage that gives it is shown first, so the
+  // reader can see it, whatever the AI quoted.
+  const figure = f.figures[0];
+  const figureSource = figure ? input.number.get(withText[figure.text]! + 1) : undefined;
+  const figureQuote = figure && figureSource !== undefined ? { source: figureSource, quote: clip(figure.sentence, 300) } : undefined;
+  const withFigure = (ev: HeadlineCheck['evidence']) => (figureQuote ? [figureQuote, ...ev.filter((q) => q.quote !== figureQuote.quote)].slice(0, 3) : ev);
+  const onlyFigures = f.contradicted.length > 0 && f.contradicted.every((c) => f.figures.some((x) => x.headline === c));
+
   if (ai.verdict === 'accurate') {
-    if (positive) return unverified(RULE_REASON.notShown, positive, evidence);
+    if (positive) {
+      // The AI missed it. With the main event established and only a number given differently, the headline
+      // is partly accurate; anything else contradicted, and it can't be judged here.
+      if (figure && figureQuote && onlyFigures && f.mainSupported) return verdict('partly-accurate', figureReason(figure), withFigure(evidence), positive);
+      return unverified(figure ? figureReason(figure) : positive.kind === 'alleged' ? RULE_REASON.alleged : RULE_REASON.differs, positive, withFigure(evidence));
+    }
     if (disputed) return unverified(RULE_REASON.disputed, disputed, evidence);
     if (missing.length || !f.mainSupported) return unverified(readInFull ? RULE_REASON.notShown : RULE_REASON.excerptsOnly, { kind: readInFull ? 'unsupported' : 'insufficient', terms: missing }, evidence);
     return verdict('accurate', reasonOk ?? '', evidence, { kind: 'supported' });
   }
   if (ai.verdict === 'misleading') {
     // Positive evidence only: a detail that's merely missing never makes a headline misleading.
-    if (positive) return verdict('misleading', reasonOk ?? RULE_REASON.notShown, evidence, positive);
+    if (positive) return verdict('misleading', reasonOk ?? (figure ? figureReason(figure) : RULE_REASON.notShown), withFigure(evidence), positive);
     if (disputed) return unverified(RULE_REASON.disputed, disputed, evidence);
     return unverified(missing.length && !readInFull ? RULE_REASON.excerptsOnly : RULE_REASON.noDiscrepancy, { kind: 'insufficient', ...(missing.length ? { terms: missing } : {}) }, evidence);
   }
   // Partly accurate: the main event supported, and a detail identified as wrong or, read in full, unsupported.
   if (!f.mainSupported) return unverified(RULE_REASON.mainNotShown, positive ?? { kind: 'insufficient', ...(missing.length ? { terms: missing } : {}) }, evidence);
-  if (positive) return verdict('partly-accurate', reasonOk ?? RULE_REASON.notShown, evidence, positive);
+  if (positive) return verdict('partly-accurate', reasonOk ?? (figure ? figureReason(figure) : RULE_REASON.notShown), withFigure(evidence), positive);
   if (disputed) return unverified(RULE_REASON.disputed, disputed, evidence);
   if (f.missingDetails.length && readInFull) return verdict('partly-accurate', reasonOk ?? RULE_REASON.notShown, evidence, { kind: 'unsupported', terms: f.missingDetails });
   return unverified(f.missingDetails.length ? RULE_REASON.excerptsOnly : RULE_REASON.noDiscrepancy, { kind: 'insufficient', ...(f.missingDetails.length ? { terms: f.missingDetails } : {}) }, evidence);

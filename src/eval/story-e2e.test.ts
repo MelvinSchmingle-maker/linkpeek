@@ -105,20 +105,16 @@ beforeAll(async () => {
 
 describe(`Story Search end to end (${MODE}${LIVE_SEARCH ? ', live search' : ''})`, () => {
   for (const c of selected) {
-    it(`${c.id}: ${c.title}`, { timeout: TIMEOUT }, async () => {
-      if (c.liveSearchOnly && !LIVE_SEARCH) {
-        skipped.push({ id: c.id, reason: 'runs only with real searches and page text (npm run test:story-e2e:fulltext): recordings keep excerpts only' });
-        return;
-      }
+    it(`${c.id}: ${c.title}`, { timeout: TIMEOUT }, async (ctx) => {
+      // A case that doesn't run is reported as skipped, never as passed.
+      const skip = (reason: string) => {
+        skipped.push({ id: c.id, reason });
+        ctx.skip(reason);
+      };
+      if (c.liveSearchOnly && !LIVE_SEARCH) return skip('runs only with real searches and page text (npm run test:story-e2e:fulltext): recordings keep excerpts only');
       if (MODE === 'record') {
-        if (!recordable(c)) {
-          skipped.push({ id: c.id, reason: 'uses synthetic or simulated search answers: nothing to record' });
-          return;
-        }
-        if (hasRecording(c, RECORDINGS) && !RERECORD) {
-          skipped.push({ id: c.id, reason: 'already recorded; not searched again (STORY_E2E_RERECORD=1 to search again)' });
-          return;
-        }
+        if (!recordable(c)) return skip('uses synthetic or simulated search answers: nothing to record');
+        if (hasRecording(c, RECORDINGS) && !RERECORD) return skip('already recorded; not searched again (STORY_E2E_RERECORD=1 to search again)');
         const r = await runCase(c, opts);
         results.push(r);
         // Recording checks only that the real services answered; the report is judged when replayed.

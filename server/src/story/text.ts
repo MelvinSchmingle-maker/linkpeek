@@ -136,10 +136,22 @@ export function daysBetween(a: string, b: string): number | undefined {
   return Math.round((y - x) / 86_400_000);
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
 export function isoDay(v: string | undefined): string | undefined {
   if (!v) return undefined;
   const m = v.match(/^((?:19|20)\d{2})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  // A date written out ("Mon, 21 Apr 2025 23:30:00 -0500", "April 21, 2025") is the publisher's own calendar
+  // day, as with an ISO date: kept as written, not moved to another day by converting to UTC.
+  const dmy = v.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+((?:19|20)\d{2})\b/i);
+  const mdy = v.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+((?:19|20)\d{2})\b/i);
+  const written = dmy ? { y: +dmy[3]!, mon: dmy[2]!, d: +dmy[1]! } : mdy ? { y: +mdy[3]!, mon: mdy[1]!, d: +mdy[2]! } : undefined;
+  if (written) {
+    const month = MONTHS.indexOf(written.mon.toLowerCase());
+    const day = new Date(Date.UTC(written.y, month, written.d));
+    if (day.getUTCMonth() === month && day.getUTCDate() === written.d) return day.toISOString().slice(0, 10);
+  }
   const t = Date.parse(v);
   return Number.isNaN(t) ? undefined : new Date(t).toISOString().slice(0, 10);
 }
