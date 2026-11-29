@@ -441,5 +441,5 @@ export function timingView(m: TimingMarks, checkedAt: string): ViewTiming {
   const total = m.displayedAt !== undefined ? (m.confirmedAt !== undefined ? T.tookFromSearch(seconds(m.displayedAt - from)) : T.took(seconds(m.displayedAt - from))) : T.measuring;
   const at = new Date(checkedAt);
   const time = Number.isNaN(at.getTime()) ? checkedAt : at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  return { total, rows, notes: m.remembered ? [T.remembered(time)] : server ? T.notes : [] };
+  return { total, rows, notes: m.remembered ? [T.remembered(time)] : server ? T.notes : [T.noServerTimes] };
 }

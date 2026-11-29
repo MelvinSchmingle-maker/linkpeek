@@ -36,7 +36,8 @@ import type {
 
 export type StoryEvent =
   | { kind: 'stage'; stage: 'searching' | 'analysing' | 'writing'; found?: number }
-  | { kind: 'report'; report: StoryReport; timings?: StageTimings }
+  /** `remembered`: a report kept from an earlier check (LinkPeek's server or the extension), not a new search. */
+  | { kind: 'report'; report: StoryReport; timings?: StageTimings; remembered?: boolean }
   | { kind: 'error'; code: StoryErrorCode };
 
 /** The server's own limit is 60 seconds. */
@@ -80,9 +81,10 @@ export async function runStorySearch(
 
     const type = res.headers.get('content-type') ?? '';
     if (!type.includes('ndjson')) {
-      // A cached report comes back as one plain JSON object.
+      // A cached report comes back as one plain JSON object: remembered, not a new search.
       const data = await res.json().catch(() => undefined);
-      return finish(lineEvent(data) ?? { kind: 'error', code: 'bad-response' });
+      const e = lineEvent(data);
+      return finish(e?.kind === 'report' ? { ...e, remembered: true } : (e ?? { kind: 'error', code: 'bad-response' }));
     }
     if (!res.body) return finish({ kind: 'error', code: 'bad-response' });
     const reader = res.body.getReader();

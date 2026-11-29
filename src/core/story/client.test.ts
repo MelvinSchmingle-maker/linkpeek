@@ -60,9 +60,9 @@ describe('runStorySearch', () => {
     expect(sent).toMatchObject({ method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer' });
   });
 
-  it('reads a cached report sent as plain JSON', async () => {
+  it('reads a cached report sent as plain JSON, and says it was remembered', async () => {
     const { last } = await collect(Response.json({ report: REPORT }));
-    expect(last).toEqual({ kind: 'report', report: REPORT });
+    expect(last).toEqual({ kind: 'report', report: REPORT, remembered: true });
   });
 
   it.each([

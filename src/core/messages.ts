@@ -95,6 +95,7 @@ const STORY = {
     tookFromSearch: (s: string) => `Took ${s} from when you pressed Search`,
     measuring: 'Measuring…',
     remembered: (time: string) => `From LinkPeek's memory of a check at ${time}: no new search ran.`,
+    noServerTimes: "LinkPeek's server didn't say how long its own steps took, so only the steps on this computer are listed.",
     details: 'Technical details',
     rows: {
       open: 'Opening the popup',

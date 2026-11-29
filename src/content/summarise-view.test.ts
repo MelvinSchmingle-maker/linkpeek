@@ -183,6 +183,13 @@ describe('the timings (D80)', () => {
     expect(t.notes[0]).toMatch(/^From LinkPeek's memory of a check at .*: no new search ran\.$/);
   });
 
+  it("a fresh report without the server's own times (an older server) is never called remembered", () => {
+    const t = timingView({ clickedAt: 1_000, startedAt: 1_010, readyAt: 1_030, sentAt: 1_040, reportAt: 4_090, displayedAt: 4_120 }, '2026-11-25T10:00:00Z');
+    expect(t.total).toBe('Took 3.1 s');
+    expect(t.notes).toEqual(["LinkPeek's server didn't say how long its own steps took, so only the steps on this computer are listed."]);
+    expect(t.rows.map((r) => r.label)).not.toContain('AI summary (Claude)');
+  });
+
   it("after the first-time confirmation, the time runs from Search, not from the click", () => {
     const t = timingView({ ...marks, confirmedAt: 5_000, sentAt: 5_010, reportAt: 9_000, displayedAt: 9_030 }, '2026-11-25T10:00:00Z');
     expect(t.total).toBe('Took 4.0 s from when you pressed Search');

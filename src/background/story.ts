@@ -71,7 +71,7 @@ async function search(request: StoryRequestClues, post: (m: StoryPortMessage) =>
   const key = await storyKey(request);
   const cached = await getStoryReport(key);
   if (cached) {
-    post({ kind: 'report', report: cached });
+    post({ kind: 'report', report: cached, remembered: true });
     return;
   }
   if (!__STORY_API_URL__) {

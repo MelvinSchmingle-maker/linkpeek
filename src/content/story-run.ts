@@ -207,7 +207,8 @@ export class StoryRun {
       else if (m.kind === 'report') {
         this.marks.reportAt = Date.now();
         if (m.timings) this.marks.server = m.timings;
-        else this.marks.remembered = true;
+        // Only a report that says so is "remembered": an older server sends fresh ones without timings too.
+        if (m.remembered) this.marks.remembered = true;
         this.end({ kind: 'report', report: m.report, timing: { ...this.marks }, ...(this.unreadable ? { unreadable: true } : {}) });
       } else if (m.kind === 'error') this.end({ kind: 'error', code: m.code, ...subject });
     });
