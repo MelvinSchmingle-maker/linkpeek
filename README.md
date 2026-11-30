@@ -95,6 +95,7 @@ After any change, `npm run build` again, then reload LinkPeek at `chrome://exten
 | `npm run lint` | Check code style and banned patterns |
 | `npm test` | Unit tests (fast, no browser, no internet) |
 | `npm run demo` | Opens Chromium with the test version of LinkPeek on four made-up pages, to try "Summarise with LinkPeek" by hand. Free and offline |
+| `node scripts/build-demo.mjs` | Builds the same demo as a web page (`dist-demo/`): LinkPeek's real code running in any browser, with nothing to install (`e2e/demo/`) |
 | `npm run test:e2e` | Builds two test versions (`dist-e2e/` loads by itself on the test pages; `dist-e2e-on-demand/` only when asked, like any other site) and runs them in a real Chromium |
 | `npm run check` | typecheck + lint + unit tests + build, in one go |
 | `npm run eval` | Summarises the 20 articles in `eval/articles/` and writes `docs/eval/part-05.md`. Also checks the headline check on `eval/headlines.json` and `eval/headlines-holdout.json`, writing `docs/eval/part-07.md` |

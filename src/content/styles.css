@@ -848,3 +848,8 @@
   top: -2px;
   right: -4px;
 }
+/* A long report scrolls in its body; the header and footer never shrink under it (D80). */
+.card.story .top,
+.card.story .footer {
+  flex-shrink: 0;
+}

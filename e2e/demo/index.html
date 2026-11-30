@@ -1,0 +1,95 @@
+<title>Try Summarise with LinkPeek</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE work: a product demo, calm and exact
+   IDEA a browser window, as the reader would see LinkPeek in Chrome
+   PICTURE the browser frame itself: tabs, address bar, a made-up page and the real LinkPeek popup over it
+   COLOUR white ground, near-black ink, LinkPeek blue #3b5bdb leading, browser greys for the frame
+   TYPE system UI sans for everything, as Chrome and the extension use
+   LAYOUT laptop: title across the top, browser frame left (about 70%), "Show me" list right; phone: title, frame, list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#1b1f24,#e8eaed);--muted:light-dark(#57606a,#a3abb4);--line:light-dark(#d8dee4,#30363d);--chrome:light-dark(#eef1f4,#23272d);--chrome-2:light-dark(#dfe4ea,#1a1d22);--blue:light-dark(#3b5bdb,#91a7ff);--blue-ink:light-dark(#ffffff,#0f1420);--soft:light-dark(#eef2ff,#1d2340)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+.lead{font-size:17px;margin:0;max-width:62ch}
+.note{color:var(--muted);font-size:14px;margin:8px 0 0;max-width:70ch}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start;padding-top:0}
+.browser{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--chrome);box-shadow:0 10px 30px rgba(15,23,42,.10)}
+.tabs{display:flex;gap:4px;padding:8px 8px 0;overflow-x:auto;scrollbar-width:none}
+.tab{all:unset;cursor:pointer;flex:0 0 auto;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:8px 14px;border-radius:9px 9px 0 0;color:var(--muted)}
+.tab:hover{background:var(--chrome-2)}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink);font-weight:600}
+.tab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.bar{display:flex;align-items:center;gap:8px;padding:8px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.address{flex:1 1 240px;font-size:13px;color:var(--muted);background:var(--chrome);border-radius:999px;padding:6px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--blue-ink);background:var(--blue);border-radius:999px;padding:8px 16px;min-height:28px}
+.lp:hover{filter:brightness(1.08)}
+.lp:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.eye{width:16px;height:16px;flex:0 0 auto}
+.viewport{position:relative;height:clamp(560px,76vh,820px);overflow:hidden;background:#fff}
+.scroller{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain}
+.popup{position:absolute;top:12px;right:12px;bottom:12px;width:min(430px,calc(100% - 24px));display:flex;align-items:flex-start;pointer-events:none;z-index:2}
+.try{position:sticky;top:16px}
+.try h2{font-size:18px;margin:0 0 4px}
+.try p{color:var(--muted);font-size:14px;margin:0 0 12px}
+.try ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.try li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.try li>b{display:block;font-size:15px}
+.try span{display:block;color:var(--muted);font-size:13.5px;margin:2px 0 8px}
+.show{all:unset;cursor:pointer;font-size:14px;font-weight:600;color:var(--blue);padding:4px 10px;border-radius:999px;background:var(--soft)}
+.show:hover{filter:brightness(.97)}
+.show:focus-visible{outline:2px solid var(--blue)}
+.menu{position:fixed;z-index:10;min-width:250px;background:light-dark(#fff,#2a2e35);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
+.menu button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 12px;border-radius:6px;font-size:14px}
+.menu button:hover,.menu button:focus-visible{background:var(--soft)}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:14px;padding:10px 16px;border-radius:10px;max-width:min(92vw,520px);z-index:11}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.try{position:static}.try ol{grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}}
+@media(max-width:600px){.viewport{height:72vh}.popup{top:8px;right:8px;left:8px;bottom:8px;width:auto}}
+</style>
+
+<header class="band">
+  <div class="wrap">
+    <h1>Try Summarise with LinkPeek</h1>
+    <p class="lead">Right-click a headline, the article, or some text you've selected, and choose <b>Summarise with LinkPeek</b>. Or press a <b>Show me</b> button.</p>
+    <p class="note">These news sites are made up. LinkPeek's own code runs here in your browser: reading the page, checking the evidence and drawing the popup. The search results are fixed and the AI is scripted, so it's free and nothing leaves this page.</p>
+  </div>
+</header>
+
+<main class="band main wrap">
+  <div class="browser">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Pages"></div>
+    <div class="bar">
+      <span class="address" id="address"></span>
+      <button class="lp" id="summarise" type="button"><svg class="eye" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 3C4.4 3 1.6 5.3.5 8c1.1 2.7 3.9 5 7.5 5s6.4-2.3 7.5-5C14.4 5.3 11.6 3 8 3zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4zM8 6.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z"/></svg>Summarise with LinkPeek</button>
+    </div>
+    <div class="viewport" id="viewport">
+      <div class="scroller" id="scroller"></div>
+      <div class="popup" id="popup" hidden></div>
+    </div>
+  </div>
+
+  <aside class="try" aria-labelledby="try-heading">
+    <h2 id="try-heading">Show me</h2>
+    <p>Each one does the right-click for you. The first time, LinkPeek shows what it would send: press <b>Search</b>.</p>
+    <ol>
+      <li><b>A misleading headline</b><span>"Mayor Ines Kovac resigns…": the reports say she stayed. Expect <i>Contradicted</i>.</span><button class="show" type="button" data-demo="misleading">Show me</button></li>
+      <li><b>The article you're reading</b><span>It says seven were injured; the reports say three. Expect a <i>Full article summary</i> and <i>Partly accurate</i>.</span><button class="show" type="button" data-demo="article">Show me</button></li>
+      <li><b>Text you've selected</b><span>One paragraph of that article. Expect a <i>Selection Jist</i>.</span><button class="show" type="button" data-demo="selection">Show me</button></li>
+      <li><b>A social media post</b><span>Its shortened link is never followed. Expect a <i>Post Jist</i>.</span><button class="show" type="button" data-demo="post">Show me</button></li>
+      <li><b>A paywalled article</b><span>Only part can be read. Expect a <i>Partial article summary</i>.</span><button class="show" type="button" data-demo="paywall">Show me</button></li>
+      <li><b>A slow search</b><span>Watch the steps tick along for about 4 seconds.</span><button class="show" type="button" data-demo="slow">Show me</button></li>
+      <li><b>The search service failing</b><span>A plain message and Try again, never a made-up report.</span><button class="show" type="button" data-demo="failure">Show me</button></li>
+    </ol>
+  </aside>
+</main>
+
+<div class="menu" id="menu" role="menu" hidden>
+  <button type="button" role="menuitem"><svg class="eye" viewBox="0 0 16 16" aria-hidden="true"><path fill="#3b5bdb" d="M8 3C4.4 3 1.6 5.3.5 8c1.1 2.7 3.9 5 7.5 5s6.4-2.3 7.5-5C14.4 5.3 11.6 3 8 3zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4zM8 6.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z"/></svg><span class="label">Summarise with LinkPeek</span></button>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="app.js"></script>

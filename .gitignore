@@ -12,3 +12,4 @@ playwright-report/
 server/node_modules/
 server/.env
 server/.vercel/
+dist-demo/

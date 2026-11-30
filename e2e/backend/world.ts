@@ -73,6 +73,9 @@ const fireAi: Scenario['ai'] = (p, q) => {
     // A model can miss a wrong number: this one calls the headline accurate. The rules check it anyway (D79).
     headline: { verdict: 'accurate', reason: 'The reports say a fire destroyed the warehouse.', evidence: [q('Coast News', 'A fire destroyed a warehouse at the Port Elsworth docks overnight')] },
   });
+  // A headline about an inquiry no report mentions: a careful model can't call it accurate. (The rules couldn't catch
+  // it if the model did: the audit's LP-08.)
+  if (p.headline?.toLowerCase().includes('inquiry')) report.headline = { verdict: 'unverified', reason: 'No report found mentions an inquiry.', evidence: [] };
   // The page or the selected text: the model "reads" it, and only writes about what it says.
   const own = p.article ?? p.post;
   if (own) {
