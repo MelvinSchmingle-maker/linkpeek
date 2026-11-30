@@ -40,6 +40,16 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 
 After changing code, run `npm run build` again and click the reload arrow on LinkPeek's card in `chrome://extensions`.
 
+## Try "Summarise with LinkPeek" (no keys, nothing deployed)
+
+```
+npm install
+npx playwright install chromium
+npm run demo
+```
+
+The first two are needed once. `npm run demo` opens a Chromium window with the test version of LinkPeek on four made-up pages: a news front page, an article, a social media post and an article behind a paywall. Right-click and choose **Summarise with LinkPeek** (on a link it may be inside a "LinkPeek (test build)" submenu); the first time, press **Search**. The search results are fixed and the AI is scripted, so it's free and works offline; everything else is LinkPeek's real code. Close the window, or press Ctrl+C, to stop.
+
 ## Try it on the test pages
 
 ```
@@ -84,6 +94,7 @@ After any change, `npm run build` again, then reload LinkPeek at `chrome://exten
 | `npm run typecheck` | Check TypeScript types |
 | `npm run lint` | Check code style and banned patterns |
 | `npm test` | Unit tests (fast, no browser, no internet) |
+| `npm run demo` | Opens Chromium with the test version of LinkPeek on four made-up pages, to try "Summarise with LinkPeek" by hand. Free and offline |
 | `npm run test:e2e` | Builds two test versions (`dist-e2e/` loads by itself on the test pages; `dist-e2e-on-demand/` only when asked, like any other site) and runs them in a real Chromium |
 | `npm run check` | typecheck + lint + unit tests + build, in one go |
 | `npm run eval` | Summarises the 20 articles in `eval/articles/` and writes `docs/eval/part-05.md`. Also checks the headline check on `eval/headlines.json` and `eval/headlines-holdout.json`, writing `docs/eval/part-07.md` |
